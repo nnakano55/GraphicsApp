@@ -1,12 +1,13 @@
 
-#include "HelloTriangleApplication.h"
+#include "ComputeShaderApplication.h"
+//#include "HelloTriangleApplication.h"
 #include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <ostream>
 
 int main() {
-    HelloTriangleApplication app;
+    ComputeShaderApplication app;
 
     try {
         app.run();
