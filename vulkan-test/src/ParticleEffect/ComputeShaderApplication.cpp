@@ -1,4 +1,4 @@
-#include "ComputeShaderApplication.h"
+#include "ComputeShaderApplication.hpp"
 
 void ComputeShaderApplication::run() {
     initWindow();

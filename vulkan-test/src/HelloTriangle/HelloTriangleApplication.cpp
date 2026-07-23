@@ -1,4 +1,4 @@
-#include "HelloTriangleApplication.h"
+#include "HelloTriangleApplication.hpp"
 
 void HelloTriangleApplication::run() {
     initWindow();

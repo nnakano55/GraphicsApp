@@ -1,0 +1,102 @@
+
+#include "Buffer.hpp"
+#include <stdexcept>
+#include <vulkan/vulkan_core.h>
+
+Buffer::Buffer(
+    VulkanContext& context,
+    VkDeviceSize size,
+    VkBufferUsageFlags usage,
+    VkMemoryPropertyFlags properties
+) : m_context(&context), m_size(size), m_memoryProperties(properties) {
+    createBuffer(size, usage);
+}
+
+Buffer::~Buffer() {
+    VkDevice device = m_context->getDevice();
+    vkDestroyBuffer(device, m_buffer, nullptr);
+    vkFreeMemory(device, m_memory, nullptr);
+}
+
+Buffer::Buffer(Buffer&& other) noexcept : 
+    m_buffer(other.m_buffer),
+    m_memory(other.m_memory),
+    m_context(other.m_context),
+    m_size(other.m_size) {
+    other.m_buffer = VK_NULL_HANDLE;
+    other.m_memory = VK_NULL_HANDLE;
+    other.m_context = nullptr;
+    other.m_size = 0;
+}
+
+Buffer& Buffer::operator=(Buffer&& other) noexcept {
+    if (this != &other) {
+        this->m_buffer = other.m_buffer;
+        this->m_memory = other.m_memory;
+        this->m_context = other.m_context;
+        this->m_size = other.m_size;
+        other.m_buffer = VK_NULL_HANDLE;
+        other.m_memory = VK_NULL_HANDLE;
+        other.m_context = nullptr;
+        other.m_size = 0;
+    }
+
+    return *this;
+}
+
+VkBuffer Buffer::getHandle() const {
+    return m_buffer;
+}
+
+VkDeviceMemory Buffer::getMemory() const {
+    return m_memory;
+}
+
+VkDeviceSize Buffer::getSize() const {
+    return m_size;
+}
+
+void Buffer::uploadData(const void* data, VkDeviceSize size, VkDeviceSize offset) {
+    if (data == nullptr) {
+        throw std::runtime_error("Buffer::uploadData received null data pointer");
+    }
+
+    if (m_context == nullptr ||
+        m_buffer == VK_NULL_HANDLE ||
+        m_memory == VK_NULL_HANDLE) {
+        throw std::runtime_error("Buffer::uploadData called on invalid buffer");
+    }
+
+    if (offset > m_size || size > m_size - offset) {
+        throw std::runtime_error("Buffer::uploadData size exceeds buffer size");
+    }
+
+    if (!(m_memoryProperties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) {
+        throw std::runtime_error("Buffer::uploadData called on non-host-visible buffer");
+    }
+
+    void* mappedData = nullptr;
+    VkDevice device = m_context->getDevice();
+    if (vkMapMemory(device, m_memory, 0, size, 0, &mappedData) != VK_SUCCESS) {
+        throw std::runtime_error("failed to map buffer memory");
+    }
+
+    memcpy(mappedData, data, static_cast<size_t>(size));
+
+    if (!(m_memoryProperties & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) {
+        VkMappedMemoryRange mappedRange{};
+        mappedRange.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
+        mappedRange.memory = m_memory;
+        mappedRange.offset = offset;
+        mappedRange.size = size;
+
+        vkFlushMappedMemoryRanges(
+            m_context->getDevice(),
+            1,
+            &mappedRange
+        );
+    }
+
+    vkUnmapMemory(device, m_memory);
+}
+

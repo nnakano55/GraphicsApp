@@ -1,13 +1,13 @@
 
-#include "ComputeShaderApplication.h"
-//#include "HelloTriangleApplication.h"
+//#include "ParticleEffect/ComputeShaderApplication.hpp"
+#include "HelloTriangle/HelloTriangleApplication.hpp"
 #include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <ostream>
 
 int main() {
-    ComputeShaderApplication app;
+    HelloTriangleApplication app;
 
     try {
         app.run();

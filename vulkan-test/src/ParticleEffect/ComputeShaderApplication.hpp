@@ -45,7 +45,7 @@ const bool enableValidationLayers = false;
 const bool enableValidationLayers = true;
 #endif
 
-#include "VulkanDebugUtils.h"
+#include "../utils/VulkanDebugUtils.hpp"
 
 struct QueueFamilyIndices {
     std::optional<uint32_t> graphicsAndComputeFamily;
@@ -571,8 +571,8 @@ private:
 
 
     void createGraphicsPipeline() {
-        auto vertShaderCode = readFile("shaders/compute_vert.spv");
-        auto fragShaderCode = readFile("shaders/compute_frag.spv");
+        auto vertShaderCode = readFile("assets/shaders/compute_vert.spv");
+        auto fragShaderCode = readFile("assets/shaders/compute_frag.spv");
 
         VkShaderModule vertShaderModule = createShaderModule(vertShaderCode);
         VkShaderModule fragShaderModule = createShaderModule(fragShaderCode);
@@ -691,7 +691,7 @@ private:
     }
 
     void createComputePipeline() {
-        auto computeShaderCode = readFile("shaders/compute.spv");
+        auto computeShaderCode = readFile("assets/shaders/compute.spv");
 
         VkShaderModule computeShaderModule = createShaderModule(computeShaderCode);
 
@@ -1367,7 +1367,7 @@ private:
         std::ifstream file(filename, std::ios::ate | std::ios::binary);
 
         if (!file.is_open()) {
-            throw std::runtime_error("failed to open file!");
+            throw std::runtime_error("failed to open file: " + filename);
         }
 
         size_t fileSize = (size_t) file.tellg();

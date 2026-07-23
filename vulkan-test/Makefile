@@ -6,11 +6,11 @@ STB_INCLUDE_PATH = /home/noriaki/libraries/stb
 TINYOBJ_INCLUDE_PATH = /home/noriaki/libraries/tinyobjloader
 
 TARGET = VulkanTest
-SRCS = $(wildcard src/*.cpp)
+SRCS = $(shell find src -name '*.cpp')
 OBJS = $(SRCS:.cpp=.o)
-DEPS = $(wildcard src/*.h)
+DEPS = $(shell find src \( -name '*.h' -o -name '*.hpp' \))
 
-CXXFLAGS = -std=c++17 -Wall -Wextra -I$(STB_INCLUDE_PATH) -I$(TINYOBJ_INCLUDE_PATH)
+CXXFLAGS = -std=c++17 -Wall -Wextra -Isrc -I$(STB_INCLUDE_PATH) -I$(TINYOBJ_INCLUDE_PATH)
 
 # Default: debug build (validation layers enabled, NDEBUG undefined)
 CXXFLAGS += $(DEBUGFLAGS)
@@ -25,7 +25,7 @@ src/%.o: src/%.cpp $(DEPS)
 
 debug: $(TARGET)
 
-release: CXXFLAGS := -std=c++17 -Wall -Wextra $(RELEASEFLAGS)
+release: CXXFLAGS := -std=c++17 -Wall -Wextra -Isrc -I$(STB_INCLUDE_PATH) -I$(TINYOBJ_INCLUDE_PATH) $(RELEASEFLAGS)
 release: clean $(TARGET)
 
 test: $(TARGET)
