@@ -12,11 +12,12 @@ Image::Image(
     VkImageAspectFlags aspectFlags,
     uint32_t mipLevels,
     VkSampleCountFlagBits samples
-) : m_width(width),
+) : m_context(&context),
+    m_width(width),
     m_height(height),
     m_mipLevels(mipLevels),
-    m_format(format),
-    m_samples(samples) {
+    m_samples(samples),
+    m_format(format) {
     try {
         createImage(tiling, usage, properties);
         createImageView(aspectFlags);
@@ -32,14 +33,14 @@ Image::~Image() {
 
 Image::Image(Image&& other) noexcept
     : m_context(other.m_context),
-      m_image(other.m_image),
-      m_memory(other.m_memory),
-      m_imageView(other.m_imageView),
-      m_width(other.m_width),
-      m_height(other.m_height),
-      m_mipLevels(other.m_mipLevels),
-      m_format(other.m_format),
-      m_samples(other.m_samples) {
+    m_width(other.m_width),
+    m_height(other.m_height),
+    m_mipLevels(other.m_mipLevels),
+    m_samples(other.m_samples),
+    m_image(other.m_image),
+    m_memory(other.m_memory),
+    m_imageView(other.m_imageView),
+    m_format(other.m_format) {
     other.m_context = nullptr;
     other.m_image = VK_NULL_HANDLE;
     other.m_memory = VK_NULL_HANDLE;

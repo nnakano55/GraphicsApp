@@ -1,13 +1,14 @@
 
 //#include "ParticleEffect/ComputeShaderApplication.hpp"
-#include "HelloTriangle/HelloTriangleApplication.hpp"
+//#include "HelloTriangle/HelloTriangleApplication.hpp"
+#include "core/Application.hpp"
 #include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <ostream>
 
 int main() {
-    HelloTriangleApplication app;
+    Application app;
 
     try {
         app.run();

@@ -14,7 +14,7 @@ Window::Window(int width, int height, const std::string& title) {
     m_window = glfwCreateWindow(
         width,
         height,
-        "Vulkan", // name of window
+        title.data(),
         nullptr, // monitor specification
         nullptr); // only relavant to OpenGL
     
@@ -23,8 +23,12 @@ Window::Window(int width, int height, const std::string& title) {
         throw std::runtime_error("Failed to create GLFW window");
     }
 
+    glfwGetFramebufferSize(m_window, &m_width, &m_height);
+
     glfwSetWindowUserPointer(m_window, this);
     glfwSetFramebufferSizeCallback(m_window, framebufferResizeCallback);
+    glfwSetCursorPosCallback(m_window, cursorPosCallback);
+    glfwSetScrollCallback(m_window, scrollCallback);
 }
 
 Window::~Window() {
@@ -53,7 +57,7 @@ bool Window::wasBufferResized() const {
 }
 
 void Window::resetFrameBufferResizedFlag() {
-    m_framebufferResized = true;
+    m_framebufferResized = false;
 }
 
 int Window::getWidth() const {
@@ -62,4 +66,12 @@ int Window::getWidth() const {
 
 int Window::getHeight() const {
     return m_height;
+}
+
+void Window::setCursorPosCallback(CursorPosCallback callback) {
+    m_cursorPosCallback = std::move(callback);
+}
+
+void Window::setScrollCallback(ScrollCallback callback) {
+    m_scrollCallback = std::move(callback);
 }

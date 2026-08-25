@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include "../core/Window.hpp"
@@ -6,7 +5,6 @@
 #include "VulkanContext.hpp"
 
 #include <algorithm>
-#include <array>
 #include <limits>
 #include <memory>
 #include <vulkan/vulkan.h>
@@ -15,7 +13,7 @@
 
 class Swapchain {
 public:
-    Swapchain(VulkanContext& context, Window& window, VkRenderPass renderPass);
+    Swapchain(VulkanContext& context, Window& window);
     Swapchain(const Swapchain &) = delete;
     Swapchain &operator=(const Swapchain &) = delete;
     ~Swapchain();
@@ -25,6 +23,7 @@ public:
     VkSwapchainKHR getHandle() const;
     VkFormat getImageFormat() const;
     VkExtent2D getExtent() const;
+    void createFrameBuffers(VkRenderPass renderPass);
 
     const std::vector<VkImageView>& getImageViews() const;
     const std::vector<VkFramebuffer>& getFrameBuffers() const;
@@ -33,8 +32,6 @@ private:
     void createSwapChain() {
         
         VkDevice device = m_context.getDevice();
-        VkPhysicalDevice physicalDevice = m_context.getPhysicalDevice();
-        VkSurfaceKHR surface = m_context.getSurface();
         SwapChainSupportDetails swapChainSupport = m_context.getSwapChainSupportDetails();
 
         VkSurfaceFormatKHR surfaceFormat = chooseSwapSurfaceFormat(swapChainSupport.formats);
@@ -158,40 +155,14 @@ private:
         return imageView;
     }
 
-    void createFrameBuffers(VkRenderPass renderPass) {
-
-        if (!m_frameBuffers.empty()) {
-            throw std::runtime_error("framebuffers already created");
-        }
-
-        createColorResources();
-        createDepthResources();
-
-        m_frameBuffers.resize(m_imageViews.size());
-
-        for (size_t i = 0; i < m_imageViews.size(); i++) {
-            std::array<VkImageView, 3> attachments = {
-                m_colorImage->getImageView(),
-                m_depthImage->getImageView(),
-                m_imageViews[i]
-            };
-        
-            VkFramebufferCreateInfo frameBufferInfo{};
-            frameBufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-            frameBufferInfo.renderPass = renderPass;
-            frameBufferInfo.attachmentCount = static_cast<uint32_t>(attachments.size());
-            frameBufferInfo.pAttachments = attachments.data();
-            frameBufferInfo.width = m_extent.width;
-            frameBufferInfo.height = m_extent.height;
-            frameBufferInfo.layers = 1;
-
-            if (vkCreateFramebuffer(m_context.getDevice(), &frameBufferInfo, nullptr, &m_frameBuffers[i]) != VK_SUCCESS) {
-                throw std::runtime_error("failed to create framebuffer");
-            }
-        }
-    }
-
     void createColorResources() {
+        // No intermediate MSAA target when the render pass draws straight into
+        // the swapchain image.
+        if (m_context.getMsaaSamples() == VK_SAMPLE_COUNT_1_BIT) {
+            m_colorImage.reset();
+            return;
+        }
+
         m_colorImage = std::make_unique<Image>(
             m_context,
             m_extent.width,
@@ -202,12 +173,12 @@ private:
             VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
             VK_IMAGE_ASPECT_COLOR_BIT,
             1,
-            VK_SAMPLE_COUNT_1_BIT
+            m_context.getMsaaSamples()
         );
     }
 
     void createDepthResources() {
-        VkFormat depthFormat = findDepthFormat();
+        VkFormat depthFormat = m_context.findDepthFormat();
 
         m_depthImage = std::make_unique<Image>(
             m_context,
@@ -217,36 +188,12 @@ private:
             VK_IMAGE_TILING_OPTIMAL,
             VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
             VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-            VK_IMAGE_ASPECT_COLOR_BIT,
+            VK_IMAGE_ASPECT_DEPTH_BIT,
             1,
-            VK_SAMPLE_COUNT_1_BIT
+            m_context.getMsaaSamples()
         );
 
         m_context.transitionImageLayout(m_depthImage->getImage(), depthFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 1);
-    }
-
-    VkFormat findDepthFormat() {
-        return findSupportedFormat(
-            {VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT},
-            VK_IMAGE_TILING_OPTIMAL,
-            VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT
-        );
-    }
-
-    VkFormat findSupportedFormat(const std::vector<VkFormat>& candidates, VkImageTiling tiling, VkFormatFeatureFlags features) {
-        for(VkFormat format : candidates) {
-            VkFormatProperties props;
-            vkGetPhysicalDeviceFormatProperties(m_context.getPhysicalDevice(), format, &props);
-
-            if (tiling == VK_IMAGE_TILING_LINEAR && (props.linearTilingFeatures & features) == features) {
-                return format;
-            } else if (tiling == VK_IMAGE_TILING_OPTIMAL && (props.optimalTilingFeatures & features) == features) {
-                return format;
-            }
-
-        }
-
-        throw std::runtime_error("failed to find supported format");
     }
 
     void cleanup() {

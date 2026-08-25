@@ -1,5 +1,2 @@
 CompileFlags:
-  Add:
-    - -std=c++17
-    - -I/home/noriaki/libraries/stb
-    - -I/home/noriaki/libraries/tinyobjloader
+  CompilationDatabase: build

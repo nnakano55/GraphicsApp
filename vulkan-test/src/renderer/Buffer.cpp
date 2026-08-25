@@ -13,32 +13,53 @@ Buffer::Buffer(
 }
 
 Buffer::~Buffer() {
+    destroy();
+}
+
+void Buffer::destroy() noexcept {
+    if (m_context == nullptr) {
+        return;
+    }
+
     VkDevice device = m_context->getDevice();
     vkDestroyBuffer(device, m_buffer, nullptr);
     vkFreeMemory(device, m_memory, nullptr);
+
+    m_buffer = VK_NULL_HANDLE;
+    m_memory = VK_NULL_HANDLE;
+    m_context = nullptr;
+    m_size = 0;
+    m_memoryProperties = 0;
 }
 
-Buffer::Buffer(Buffer&& other) noexcept : 
+Buffer::Buffer(Buffer&& other) noexcept :
+    m_context(other.m_context),
     m_buffer(other.m_buffer),
     m_memory(other.m_memory),
-    m_context(other.m_context),
-    m_size(other.m_size) {
+    m_size(other.m_size),
+    m_memoryProperties(other.m_memoryProperties) {
     other.m_buffer = VK_NULL_HANDLE;
     other.m_memory = VK_NULL_HANDLE;
     other.m_context = nullptr;
     other.m_size = 0;
+    other.m_memoryProperties = 0;
 }
 
 Buffer& Buffer::operator=(Buffer&& other) noexcept {
     if (this != &other) {
-        this->m_buffer = other.m_buffer;
-        this->m_memory = other.m_memory;
-        this->m_context = other.m_context;
-        this->m_size = other.m_size;
+        destroy();
+
+        m_context = other.m_context;
+        m_buffer = other.m_buffer;
+        m_memory = other.m_memory;
+        m_size = other.m_size;
+        m_memoryProperties = other.m_memoryProperties;
+
         other.m_buffer = VK_NULL_HANDLE;
         other.m_memory = VK_NULL_HANDLE;
         other.m_context = nullptr;
         other.m_size = 0;
+        other.m_memoryProperties = 0;
     }
 
     return *this;

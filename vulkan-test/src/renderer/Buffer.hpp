@@ -1,4 +1,6 @@
 
+#pragma once
+
 #include "VulkanContext.hpp"
 #include <vulkan/vulkan_core.h>
 
@@ -26,6 +28,8 @@ public:
     void uploadData(const void* data, VkDeviceSize size, VkDeviceSize offset = 0);
 
 private:
+    void destroy() noexcept;
+
     void createBuffer(
         VkDeviceSize size,
         VkBufferUsageFlags usage

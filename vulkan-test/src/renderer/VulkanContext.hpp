@@ -3,6 +3,7 @@
 
 #include "../core/Window.hpp"
 #include "VulkanTypes.hpp"
+#include "../utils/VulkanDebugUtils.hpp"
 #include <GLFW/glfw3.h>
 #include <cstring>
 #include <iostream>
@@ -31,10 +32,12 @@ public:
     VkQueue getPresentQueue() const;
     VkCommandPool getCommandPool() const;
 
+
     QueueFamilyIndices getQueueFamilyIndices() const;
     SwapChainSupportDetails getSwapChainSupportDetails() const;
     VkSampleCountFlagBits getMsaaSamples() const;
 
+    void copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size);
     void waitIdle() const;
 
     VkCommandBuffer beginSingleTimeCommands() const;
@@ -48,7 +51,27 @@ public:
         uint32_t mipLevels = 1
     ) const;
 
-bool hasStencilComponent(VkFormat format) const;
+    bool hasStencilComponent(VkFormat format) const;
+
+    VkFormat findDepthFormat();
+
+    void copyBufferToImage(
+        VkBuffer buffer,
+        VkImage image,
+        uint32_t width,
+        uint32_t height
+    );
+
+    void generateMipmaps(
+        VkImage image,
+        VkFormat format,
+        int32_t width,
+        int32_t height,
+        uint32_t mipLevels
+    );
+
+    std::vector<VkSampleCountFlagBits> getUsableMsaaSamples() const;
+    void setMsaaSamples(VkSampleCountFlagBits samples);
 
 private:
 
@@ -178,19 +201,6 @@ private:
         }
     }
 
-    VkResult CreateDebugUtilsMessengerEXT(
-        VkInstance instance,
-        const VkDebugUtilsMessengerCreateInfoEXT* pCreateInfo,
-        const VkAllocationCallbacks* pAllocator,
-        VkDebugUtilsMessengerEXT* pDebugMessenger) {
-        auto func = (PFN_vkCreateDebugUtilsMessengerEXT) vkGetInstanceProcAddr(instance, "vkCreateDebugUtilsMessengerEXT");
-        if (func != nullptr) {
-            return func(instance, pCreateInfo, pAllocator, pDebugMessenger);
-        } else {
-            return VK_ERROR_EXTENSION_NOT_PRESENT;
-        }
-    }
-
     void createSurface(Window& window) {
         if (glfwCreateWindowSurface(m_instance, window.getHandle(), nullptr, &m_surface) != VK_SUCCESS) {
             throw std::runtime_error("failed to create window surface!");
@@ -211,7 +221,7 @@ private:
         for(const auto& device : devices) {
             if (isDeviceSuitable(device)) {
                 m_physicalDevice = device;
-                //msaaSamples = getMaxUsableSampleCount();
+                m_msaaSamples = VK_SAMPLE_COUNT_1_BIT;
                 break;
             }
         }
@@ -219,6 +229,23 @@ private:
         if (m_physicalDevice == VK_NULL_HANDLE) {
             throw std::runtime_error("failed to find suitable GPU");
         }
+    }
+
+    VkSampleCountFlagBits getMaxUsableSampleCount() {
+        VkPhysicalDeviceProperties physicalDeviceProperties;
+        vkGetPhysicalDeviceProperties(m_physicalDevice, &physicalDeviceProperties);
+
+        VkSampleCountFlags counts = physicalDeviceProperties.limits.framebufferColorSampleCounts
+            & physicalDeviceProperties.limits.framebufferDepthSampleCounts;
+
+        if (counts & VK_SAMPLE_COUNT_64_BIT) return VK_SAMPLE_COUNT_64_BIT;
+        if (counts & VK_SAMPLE_COUNT_32_BIT) return VK_SAMPLE_COUNT_32_BIT;
+        if (counts & VK_SAMPLE_COUNT_16_BIT) return VK_SAMPLE_COUNT_16_BIT;
+        if (counts & VK_SAMPLE_COUNT_8_BIT) return VK_SAMPLE_COUNT_8_BIT;
+        if (counts & VK_SAMPLE_COUNT_4_BIT) return VK_SAMPLE_COUNT_4_BIT;
+        if (counts & VK_SAMPLE_COUNT_2_BIT) return VK_SAMPLE_COUNT_2_BIT;
+
+        return VK_SAMPLE_COUNT_1_BIT;
     }
 
     bool isDeviceSuitable(VkPhysicalDevice device) {
@@ -377,6 +404,22 @@ private:
         if (vkCreateCommandPool(m_device, &poolInfo, nullptr, &m_commandPool) != VK_SUCCESS) {
             throw std::runtime_error("failed to create command pool");
         }
+    }
+    
+    VkFormat findSupportedFormat(const std::vector<VkFormat>& candidates, VkImageTiling tiling, VkFormatFeatureFlags features) {
+        for(VkFormat format : candidates) {
+            VkFormatProperties props;
+            vkGetPhysicalDeviceFormatProperties(m_physicalDevice, format, &props);
+
+            if (tiling == VK_IMAGE_TILING_LINEAR && (props.linearTilingFeatures & features) == features) {
+                return format;
+            } else if (tiling == VK_IMAGE_TILING_OPTIMAL && (props.optimalTilingFeatures & features) == features) {
+                return format;
+            }
+
+        }
+
+        throw std::runtime_error("failed to find supported format");
     }
 
 private:

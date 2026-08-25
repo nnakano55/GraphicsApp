@@ -1,4 +1,6 @@
 
+#pragma once
+
 #include "VulkanContext.hpp"
 #include "Buffer.hpp"
 #include <array>
@@ -43,7 +45,6 @@ private:
         uboLayoutBinding.descriptorCount = 1;
         uboLayoutBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
         uboLayoutBinding.pImmutableSamplers = nullptr;
-
 
         VkDescriptorSetLayoutBinding samplerLayoutBinding;
         samplerLayoutBinding.binding = 1;
