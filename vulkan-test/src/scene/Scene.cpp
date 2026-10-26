@@ -1,13 +1,15 @@
 
 #include "Scene.hpp"
 #include "renderer/GlmTypes.hpp"
+#include "scene/AssetHandle.hpp"
 #include "scene/RenderObject.hpp"
-#include <memory>
 
-Scene::Scene(VulkanContext& context) {
-    Transform transform{};
+Scene::Scene(VulkanContext& context) : m_context(context) {
+}
+
+void Scene::addObject(ModelHandle handle, Transform transform) {
     RenderObject renderObj {
-        std::make_shared<Model>(context, "assets/models/viking_room.obj"),
+        handle,
         transform
     };
     m_objects.push_back(renderObj);

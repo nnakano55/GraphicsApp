@@ -8,22 +8,31 @@
 #include "Pipeline.hpp"
 #include "Descriptor.hpp"
 #include "Buffer.hpp"
+#include "Texture.hpp"
+#include "GpuProfiler.hpp"
+#include "RenderStats.hpp"
+#include "../utils/CpuTimer.hpp"
+#include "../utils/Profile.hpp"
 #include "../scene/Model.hpp"
 #include "../scene/Camera.hpp"
 #include "../scene/Mesh.hpp"
 #include "../ui/ImGuiLayer.hpp"
-#include "scene/RenderObject.hpp"
-#include "scene/Scene.hpp"
 #include <glm/ext/matrix_float3x3.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/matrix.hpp>
-#include <stb_image.h>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 #include <vulkan/vulkan_core.h>
+
+struct ResolvedRenderObject {
+    std::shared_ptr<const Model> model;
+    glm::mat4 modelMatrix;
+    glm::mat4 normalMatrix;
+};
 
 class Renderer {
 public:
@@ -33,7 +42,17 @@ public:
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    void drawFrame(const Camera& camera, const LightingSettings& LightingSettings, const Scene& scene);
+    void drawFrame(
+        const Camera& camera,
+        const LightingSettings& LightingSettings,
+        const Material& material,
+    // TODO(S5): + const std::vector<ResolvedRenderObject>& shadowCasters - NOT
+    // the camera-culled list: an object behind the camera still casts into
+    // view. By const&; leave renderList's copy for the profiling
+    // investigation.
+        std::vector<ResolvedRenderObject> renderList
+    );
+
     void waitIdle();
 
     // Opens the UI frame. Must be called before any ImGui::* widget calls and
@@ -43,9 +62,31 @@ public:
         m_imgui->beginFrame(); 
     }
 
+    // Aspect ratio of the swapchain, i.e. exactly what updateUniformBuffer()
+    // feeds Camera::getProjectionMatrix(). Application needs it to build a
+    // culling frustum that matches the one the vertex shader sees.
+    // Returns 0.0f while the extent has zero height (minimized window).
+    float getAspectRatio() const;
+
     void updateUniformBuffer(uint32_t currentFrame, const Camera& camera, const LightingSettings& LightingSettings);
+    void updateMaterialBuffer(uint32_t currentFrame, const Material& material);
+
+    // Hands the renderer a texture that AssetManager has already uploaded.
+    // Takes effect over the next MAX_FRAMES_IN_FLIGHT frames, as each frame's
+    // descriptor set comes free; never stalls the device.
+    void setTexture(std::shared_ptr<const Texture> texture);
+
+    // TODO(N3c): setNormalMap(), same contract as setTexture().
 
     void requestReset();
+
+    // Profiling read-backs, for the overlay. getStats() describes the most
+    // recent drawFrame(); GPU timings lag it by MAX_FRAMES_IN_FLIGHT frames
+    // (see GpuProfiler.hpp).
+    const RenderStats& getStats() const { return m_stats; }
+    ResourceStats getResourceStats() const;
+    const std::vector<GpuScopeTiming>& getGpuTimings() const { return m_gpuProfiler->getResults(); }
+    bool isGpuProfilingSupported() const { return m_gpuProfiler->isSupported(); }
 
 private:
     void createCommandBuffers() {
@@ -58,6 +99,21 @@ private:
 
         if (vkAllocateCommandBuffers(m_context.getDevice(), &allocInfo, m_commandBuffers.data()) != VK_SUCCESS) {
             throw std::runtime_error("failed to allocate command buffer");
+        }
+    }
+
+    void createMaterialBuffers() {
+        m_materialUniformBuffers.clear();
+        m_materialUniformBuffers.reserve(MAX_FRAMES_IN_FLIGHT);
+
+        for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+            m_materialUniformBuffers.emplace_back(
+                m_context,
+                sizeof(MaterialUniform),
+                VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+            );
         }
     }
 
@@ -111,7 +167,7 @@ private:
     void recordCommandBuffer(
         VkCommandBuffer commandBuffer,
         uint32_t imageIndex,
-        const Scene& scene
+        const std::vector<ResolvedRenderObject> renderList
     ) {
         VkCommandBufferBeginInfo beginInfo{};
         beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -121,6 +177,12 @@ private:
         if (vkBeginCommandBuffer(commandBuffer, &beginInfo) != VK_SUCCESS) {
             throw std::runtime_error("failed to begin recording command buffer");
         }
+
+        // First command in the buffer, outside the render pass: query resets
+        // are illegal inside one.
+        m_gpuProfiler->beginFrame(commandBuffer, m_currentFrame);
+
+        m_stats.objects = static_cast<uint32_t>(renderList.size());
 
         const auto& swapChainFrameBuffers = m_swapchain->getFrameBuffers();
         VkExtent2D swapChainExtent = m_swapchain->getExtent();
@@ -141,85 +203,115 @@ private:
 
         VkPipeline graphicsPipeline = m_pipeline->getHandle();
 
-        vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, graphicsPipeline);
+        // TODO(S6): the shadow pass goes here, before the main render pass and
+        // inside the "Frame" zone - move frameZone out so it wraps both:
+        //   GpuZone "Shadow" { begin shadow render pass, bind shadow pipeline,
+        //   viewport/scissor = shadow map size (dynamic state carries over
+        //   between passes!), vkCmdSetDepthBias, bind set 0, draw every
+        //   caster, end }. Doc: C8, S6.
+        {
+            // Whole-frame zone. Its own block so it closes before
+            // vkEndCommandBuffer: a timestamp written after End is an error.
+            GpuZone frameZone(*m_gpuProfiler, commandBuffer, m_currentFrame, "Frame");
 
-        // Letterbox/pillarbox the viewport to a fixed aspect ratio so the
-        // geometry renders correctly regardless of the actual window size
-        // (the compositor may size the window to anything; we don't fight it).
-        float targetAspect = static_cast<float>(m_window.getWidth()) / static_cast<float>(m_window.getHeight());
-        float w = static_cast<float>(swapChainExtent.width);
-        float h = static_cast<float>(swapChainExtent.height);
-        float vpW = w, vpH = h, vpX = 0.0f, vpY = 0.0f;
-        if (w / h > targetAspect) { // window too wide -> pillarbox (bars left/right)
-            vpW = h * targetAspect;
-            vpX = (w - vpW) * 0.5f;
-        } else {                    // window too tall -> letterbox (bars top/bottom)
-            vpH = w / targetAspect;
-            vpY = (h - vpH) * 0.5f;
-        }
+            vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+            vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, graphicsPipeline);
 
-        VkViewport viewport{};
-        viewport.x = vpX;
-        viewport.y = vpY;
-        viewport.width = vpW;
-        viewport.height = vpH;
-        viewport.minDepth = 0.0f;
-        viewport.maxDepth = 1.0f;
-        vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
-
-        VkRect2D scissor{};
-        scissor.offset = {0, 0};
-        scissor.extent = swapChainExtent;
-        vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
-
-        VkDescriptorSet descriptorSet = m_descriptors->getSet(m_currentFrame);
-        vkCmdBindDescriptorSets(
-            commandBuffer,
-            VK_PIPELINE_BIND_POINT_GRAPHICS,
-            m_pipeline->getLayout(),
-            0,
-            1, 
-            &descriptorSet,
-            0,
-            nullptr
-        );
-
-        for (const RenderObject& object : scene.objects()) {
-            if (!object.model) {
-                continue;
+            // Letterbox/pillarbox the viewport to a fixed aspect ratio so the
+            // geometry renders correctly regardless of the actual window size
+            // (the compositor may size the window to anything; we don't fight it).
+            float targetAspect = static_cast<float>(m_window.getWidth()) / static_cast<float>(m_window.getHeight());
+            float w = static_cast<float>(swapChainExtent.width);
+            float h = static_cast<float>(swapChainExtent.height);
+            float vpW = w, vpH = h, vpX = 0.0f, vpY = 0.0f;
+            if (w / h > targetAspect) { // window too wide -> pillarbox (bars left/right)
+                vpW = h * targetAspect;
+                vpX = (w - vpW) * 0.5f;
+            } else {                    // window too tall -> letterbox (bars top/bottom)
+                vpH = w / targetAspect;
+                vpY = (h - vpH) * 0.5f;
             }
 
-            ObjectPushConstants constants{};
-            constants.model = object.transform.matrix();
-        
-            const glm::mat3 normal3 = glm::transpose(glm::inverse(glm::mat3(constants.model)));
+            VkViewport viewport{};
+            viewport.x = vpX;
+            viewport.y = vpY;
+            viewport.width = vpW;
+            viewport.height = vpH;
+            viewport.minDepth = 0.0f;
+            viewport.maxDepth = 1.0f;
+            vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
 
-            constants.normal = glm::mat4(normal3);
-            vkCmdPushConstants(
-                commandBuffer, 
-                m_pipeline->getLayout(), 
-                VK_SHADER_STAGE_VERTEX_BIT,
+            VkRect2D scissor{};
+            scissor.offset = {0, 0};
+            scissor.extent = swapChainExtent;
+            vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+
+            std::array<VkDescriptorSet, 2> descriptorSets{
+                m_descriptors->getFrameSet(m_currentFrame),
+                m_materialDescriptorSets.at(m_currentFrame)
+            };
+
+            vkCmdBindDescriptorSets(
+                commandBuffer,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                m_pipeline->getLayout(),
                 0,
-                sizeof(ObjectPushConstants),
-                &constants
+                static_cast<uint32_t>(descriptorSets.size()),
+                descriptorSets.data(),
+                0,
+                nullptr
             );
-            drawModel(commandBuffer, *object.model);
+
+            // Scene vs ImGui is the first split worth having: the overlay
+            // itself is not free. Both zones open and close inside the render
+            // pass, as their debug labels must.
+            {
+                GpuZone sceneZone(*m_gpuProfiler, commandBuffer, m_currentFrame, "Scene");
+
+                for (const ResolvedRenderObject& object : renderList) {
+                    if (!object.model) {
+                        continue;
+                    }
+
+                    ObjectPushConstants constants{};
+                    constants.model = object.modelMatrix;
+                    constants.normal = object.normalMatrix;
+
+                    vkCmdPushConstants(
+                        commandBuffer,
+                        m_pipeline->getLayout(),
+                        VK_SHADER_STAGE_VERTEX_BIT,
+                        0,
+                        sizeof(ObjectPushConstants),
+                        &constants
+                    );
+
+                    drawModel(commandBuffer, *object.model);
+                }
+            }
+
+            // The UI goes last so it composites over the scene inside the same
+            // subpass. ImGui sets its own viewport and scissor, so the letterboxed
+            // viewport above does not leak into it.
+            {
+                GpuZone imguiZone(*m_gpuProfiler, commandBuffer, m_currentFrame, "ImGui");
+                m_imgui->recordDrawCommands(commandBuffer);
+            }
+
+            vkCmdEndRenderPass(commandBuffer);
         }
-
-        // The UI goes last so it composites over the scene inside the same
-        // subpass. ImGui sets its own viewport and scissor, so the letterboxed
-        // viewport above does not leak into it.
-        m_imgui->recordDrawCommands(commandBuffer);
-
-        vkCmdEndRenderPass(commandBuffer);
 
         if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS) {
             throw std::runtime_error("failed to record command buffer");
         }
     }
 
-    void drawModel(VkCommandBuffer commandBuffer, Model& model) {
+    // TODO(S6): shadow draws must not land in drawCalls/triangles - count them
+    // in RenderStats::shadowDrawCalls/shadowTriangles instead.
+    void drawModel(VkCommandBuffer commandBuffer, const Model& model) {
+        // Counted at each vkCmd* call, not per mesh up front, so the numbers
+        // stay true the day a draw is skipped or batched. Triangle-list
+        // topology only - true for the one pipeline here.
         for (const Mesh& mesh : model.getMeshes()) {
             VkBuffer vertexBuffer = mesh.getVertexBuffer();
             constexpr VkDeviceSize vertexOffset = 0;
@@ -231,6 +323,7 @@ private:
                 &vertexBuffer,
                 &vertexOffset
             );
+            m_stats.vertexBufferBinds++;
 
             vkCmdBindIndexBuffer(
                 commandBuffer,
@@ -238,6 +331,7 @@ private:
                 0,                  // byte offset
                 VK_INDEX_TYPE_UINT32
             );
+            m_stats.indexBufferBinds++;
 
             vkCmdDrawIndexed(
                 commandBuffer,
@@ -247,6 +341,8 @@ private:
                 0,                  // vertex offset
                 0                   // first instance
             );
+            m_stats.drawCalls++;
+            m_stats.triangles += mesh.getIndexCount() / 3;
         }
     }
 
@@ -278,71 +374,28 @@ private:
         }
     }
 
-    void createTexture() {
-        const std::string TEXTURE_PATH = "assets/textures/viking_room.png";
+    // A single texel, so the material descriptor is valid before any file has
+    // been chosen. 126 is the current grey placeholder; 255 everywhere would
+    // make sampling a no-op against baseColor instead.
+    // TODO(N3c): createDefaultNormalMap() - 1x1 {128, 128, 255, 255}, UNORM.
+    // Decodes to (0, 0, 1): "unchanged vertex normal", so a scene with no
+    // normal map looks exactly like today. Doc: design rule 1.
+    std::shared_ptr<Texture> createDefaultTexture() {
+        CpuTextureData data;
+        data.width = 1;
+        data.height = 1;
+        data.pixels = {126, 126, 126, 126};
 
-        int texWidth, texHeight, texChannels;
-        stbi_uc* pixels = stbi_load(TEXTURE_PATH.c_str(), &texWidth, &texHeight, &texChannels, STBI_rgb_alpha);
-        VkDeviceSize imageSize = texWidth * texHeight * 4;
+        return std::make_shared<Texture>(m_context, data);
+    }
 
-        // log2 calulates how many times the dimentions can be divided by 2
-        // floor handlers cases where largest dimention is not a power of 2
-        // 1 is added at the end so that the original image has a mip level of its own
-        uint32_t mipLevels = static_cast<uint32_t>(std::floor(log2(std::max(texWidth, texHeight)))) + 1;
+    // Rebinds frame `frameIndex`'s material set to m_pendingTexture, if it is
+    // not already bound to it. Defined in Renderer.cpp.
+    // TODO(N3c): compare BOTH textures against what this frame's set
+    // references, and rewrite the set if either differs.
+    void refreshMaterialTexture(uint32_t frameIndex);
 
-        if (!pixels) {
-            throw std::runtime_error("failed to load texture image");
-        }
-
-        Buffer staging(
-            m_context,
-            imageSize,
-            VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-        );
-
-        staging.uploadData(pixels, imageSize);
-
-        m_textureImage = std::make_unique<Image>(
-            m_context,
-            static_cast<uint32_t>(texWidth),
-            static_cast<uint32_t>(texHeight),
-            VK_FORMAT_R8G8B8A8_SRGB,
-            VK_IMAGE_TILING_OPTIMAL,
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-            VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-            VK_IMAGE_USAGE_SAMPLED_BIT,
-            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-            VK_IMAGE_ASPECT_COLOR_BIT,
-            mipLevels
-        );
-
-        m_context.transitionImageLayout(
-            m_textureImage->getImage(),
-            VK_FORMAT_R8G8B8A8_SRGB,
-            VK_IMAGE_LAYOUT_UNDEFINED,
-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            mipLevels
-        );
-
-        m_context.copyBufferToImage(
-            staging.getHandle(),
-            m_textureImage->getImage(),
-            static_cast<uint32_t>(texWidth),
-            static_cast<uint32_t>(texHeight)
-        );
-
-        m_context.generateMipmaps(
-            m_textureImage->getImage(),
-            VK_FORMAT_R8G8B8A8_SRGB,
-            texWidth,
-            texHeight,
-            mipLevels
-        );
-
-        stbi_image_free(pixels);
-
+    void createTextureSampler() {
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(m_context.getPhysicalDevice(), &properties);
 
@@ -371,15 +424,31 @@ private:
 
     void configureDescriptorSets() {
         for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
-            m_descriptors->updateDescriptorSet(
+            m_descriptors->updateFrameSet(
                 i,
                 m_uniformBuffers[i],
-                sizeof(FrameUniforms),
-                m_textureImage->getImageView(),
-                m_textureSampler
+                sizeof(FrameUniforms)
             );
         }
+
+        m_materialDescriptorSets = m_descriptors->allocateMaterialSets(MAX_FRAMES_IN_FLIGHT);
+
+        // Nothing is in flight yet during construction, so every frame can be
+        // bound up front. After this, rebinding only ever happens through
+        // refreshMaterialTexture() behind that frame's fence.
+        for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+            m_descriptors->updateMaterialSet(
+                m_materialDescriptorSets[i],
+                m_materialUniformBuffers[i],
+                sizeof(MaterialUniform),
+                m_pendingTexture->getImageView(),
+                m_textureSampler
+            );
+
+            m_frameTextures[i] = m_pendingTexture;
+        }
     }
+
 
     void recreateRenderFinishedSemaphores() {
         const VkDevice device = m_context.getDevice();
@@ -444,18 +513,27 @@ private:
 
     void createRenderTargets() {
         m_swapchain = std::make_unique<Swapchain>(m_context, m_window);
+        const std::array<VkDescriptorSetLayout, 2> layouts{
+            m_descriptors->getFrameLayout(),
+            m_descriptors->getMaterialLayout()
+        };
         m_pipeline = std::make_unique<Pipeline>(
             m_context,
             m_swapchain->getExtent(),
             m_swapchain->getImageFormat(),
             m_context.findDepthFormat(),
-            m_descriptors->getLayout()
+            layouts
         );
 
         // Allocates the MSAA colour and depth attachments at the context's current
         // sample count, then the framebuffers.
         m_swapchain->createFrameBuffers(m_pipeline->getRenderPass());
     }
+
+    // Names the long-lived objects so RenderDoc and the validation layers show
+    // "Frame UBO 0" instead of a raw handle. Defined in Renderer.cpp. Called
+    // again after resetRenderer(), which recreates the pipeline.
+    void nameDebugObjects();
 
     void createImGuiLayer() {
         const uint32_t minImageCount = std::max(
@@ -490,6 +568,8 @@ private:
         recreateRenderFinishedSemaphores();
 
         createImGuiLayer();
+
+        nameDebugObjects();
     }
 
     void waitWhileMinimized() {
@@ -515,6 +595,7 @@ private:
 
 private:
     static constexpr int MAX_FRAMES_IN_FLIGHT = 2;
+    static constexpr uint32_t MAX_MATERIALS = 64;
     Window& m_window;
     VulkanContext& m_context;
 
@@ -522,6 +603,13 @@ private:
     std::unique_ptr<DescriptorManager> m_descriptors;
     std::unique_ptr<Pipeline> m_pipeline;
     std::unique_ptr<ImGuiLayer> m_imgui;
+    std::unique_ptr<GpuProfiler> m_gpuProfiler;
+    // TODO(S6): std::unique_ptr<ShadowMap> m_shadowMap - created after
+    // m_descriptors (uses its frame layout), destroyed before it, and NOT
+    // touched by resetRenderer(): it depends on neither swapchain nor MSAA.
+
+    RenderStats m_stats;
+    uint32_t m_maxMemoryAllocationCount = 0;
 
     std::vector<VkCommandBuffer> m_commandBuffers;
 
@@ -531,13 +619,25 @@ private:
     std::vector<VkSemaphore> m_renderFinishedSemaphores;
     std::vector<VkFence> m_inFlightFences;
 
-    std::unique_ptr<Image> m_textureImage;
+    // What setTexture() wants bound. Swapped on the main thread at any time.
+    std::shared_ptr<const Texture> m_pendingTexture;
+
+    // What each frame's material descriptor set actually references. Holding a
+    // shared_ptr per slot keeps a replaced texture alive until every frame has
+    // been rebound off it, which is what makes the swap stall-free.
+    std::array<std::shared_ptr<const Texture>, MAX_FRAMES_IN_FLIGHT>
+        m_frameTextures;
+
+    // One sampler shared by every texture; outlives all of them.
     VkSampler m_textureSampler = VK_NULL_HANDLE;
 
     uint32_t m_currentFrame = 0;
     bool m_resetRequested = false;
 
     float m_ambient = 0.2f;
+
+    std::vector<Buffer> m_materialUniformBuffers;
+    std::vector<VkDescriptorSet> m_materialDescriptorSets;
 
 };
 

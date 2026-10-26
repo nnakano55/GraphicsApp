@@ -14,7 +14,7 @@ public:
         VkExtent2D swapchainExtent,
         VkFormat swapchainImageFormat,
         VkFormat depthFormat,
-        VkDescriptorSetLayout descriptorSetLayout
+        const std::array<VkDescriptorSetLayout, 2>& descriptorSetLayouts
     );
 
     ~Pipeline();
@@ -112,7 +112,7 @@ private:
 
     void createGraphicsPipeline(
         VkExtent2D extent,
-        VkDescriptorSetLayout descriptorSetLayout
+        const std::array<VkDescriptorSetLayout, 2>& descriptorSetLayouts
     ) {
 
         auto vertShaderCode = File::readFile<char>("assets/shaders/vert.spv");
@@ -153,6 +153,7 @@ private:
         vertexInputInfo.vertexAttributeDescriptionCount = 0;
         vertexInputInfo.pVertexAttributeDescriptions = nullptr;
 
+        // TODO(N1a): getAttributeDescriptions() grows to 5 with the tangent.
         auto bindingDescription = Vertex::getBindingDescription();
         auto attributeDescriptions = Vertex::getAttributeDescriptions();
 
@@ -250,8 +251,8 @@ private:
         
         VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
         pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-        pipelineLayoutInfo.setLayoutCount = 1;
-        pipelineLayoutInfo.pSetLayouts = &descriptorSetLayout;
+        pipelineLayoutInfo.setLayoutCount = static_cast<uint32_t>(descriptorSetLayouts.size());
+        pipelineLayoutInfo.pSetLayouts = descriptorSetLayouts.data();
         pipelineLayoutInfo.pushConstantRangeCount = 1;
         pipelineLayoutInfo.pPushConstantRanges = &pushConstantRange;
 

@@ -8,6 +8,12 @@
 
 VulkanContext::VulkanContext(Window& window, bool enableValidationLayers) : enableValidationLayers(enableValidationLayers) {
     createInstance();
+    // Without the extension the label/name helpers stay silent no-ops. Don't
+    // look the functions up then: the loader may hand back a trampoline for a
+    // command whose extension was never enabled.
+    if (m_debugUtilsEnabled) {
+        loadDebugLabelFunctions(m_instance);
+    }
     setupDebugMessenger();
     createSurface(window);
     pickPhysicalDevice();

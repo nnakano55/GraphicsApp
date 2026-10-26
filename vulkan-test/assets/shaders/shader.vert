@@ -14,13 +14,18 @@ layout(binding = 0) uniform UniformBufferObject {
     vec3 ambientColor;
     float ambientIntensity;
     int specularModel;
+    int debugView;
 } ubo;
 
+// TODO(N4b): layout(location = 4) in vec4 inTangent; build world-space T
+// (model matrix), N (normal matrix), re-orthogonalise, B = cross(N, T) * w,
+// and pass all three on. Free locations by reading the UBO in the fragment
+// shader instead of copying it through varyings. Doc: A5, N4.
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inColor;
 layout(location = 2) in vec3 inNormal;
 layout(location = 3) in vec2 inTexCoord;
-
+layout(location = 4) in vec4 inTangent;
 // layout(location = 0) in dvec3 inPosition; // dvec3 takes 2 locations rather than just 1
 // layout(location = 2) in vec3 inColor; // therefore the location of inColor must be two
 
@@ -34,13 +39,13 @@ layout(location = 6) out vec3 fragLightPosition;
 layout(location = 7) out vec3 fragLightColor;
 layout(location = 8) out vec3 fragCameraPosition;
 layout(location = 9) flat out int fragSpecularModel;
+layout(location = 10) flat out int fragDebugView;
+layout(location = 11) out vec4 fragWorldTangent;
 
 void main() {
     vec4 worldPosition = object.model * vec4(inPosition, 1.0);
     fragWorldPosition = worldPosition.xyz;
 
-    // this calculation can be done in the cpu instead since we don't have to calculate everytime
-    //fragWorldNormal = normalize(mat3(transpose(inverse(ubo.model))) * inNormal);
     fragWorldNormal = normalize(mat3(object.normal) * inNormal);
 
     fragColor = inColor;
@@ -51,6 +56,8 @@ void main() {
     fragLightColor = ubo.lightColor;
     fragCameraPosition = ubo.cameraPosition;
     fragSpecularModel = ubo.specularModel;
+    fragDebugView = ubo.debugView;
+    fragWorldTangent = inTangent;
 
     gl_Position = ubo.projection * ubo.view * worldPosition;
 }

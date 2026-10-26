@@ -46,6 +46,7 @@ FetchContent_Declare(stb
     GIT_TAG        31c1ad37456438565541f4919958214b6e762fb4
     SOURCE_SUBDIR  no-cmake-here
 )
+
 FetchContent_Declare(tinyobjloader
     GIT_REPOSITORY https://github.com/tinyobjloader/tinyobjloader.git
     GIT_TAG        45636bdcef1a4fec140346b90c0b50bf0bc3e23b
@@ -60,7 +61,35 @@ FetchContent_Declare(imgui
     GIT_SHALLOW    TRUE  # safe for a tag; not used for the SHA-pinned deps above
 )
 
-FetchContent_MakeAvailable(stb tinyobjloader imgui)
+FetchContent_Declare(imgui-filedialog
+    GIT_REPOSITORY git@github.com:aiekick/ImGuiFileDialog.git
+    GIT_TAG        v0.6.8
+    SOURCE_SUBDIR  TRUE
+)
+
+FetchContent_MakeAvailable(stb tinyobjloader imgui imgui-filedialog)
+
+# Tracy CPU profiler client. Off by default so the normal build neither fetches
+# nor links it; src/utils/Profile.hpp turns every PROFILE_* macro into nothing
+# without it. Turn on in a separate build dir so the two configurations do not
+# keep invalidating each other:
+#   cmake -S . -B build-tracy -DCMAKE_BUILD_TYPE=RelWithDebInfo -DVKT_ENABLE_TRACY=ON
+# The viewer (tracy-profiler) must be the same release as this client - the
+# network protocol is versioned and a mismatch refuses to connect.
+option(VKT_ENABLE_TRACY "Build with the Tracy profiler client" OFF)
+
+if(VKT_ENABLE_TRACY)
+    # TRACY_ON_DEMAND: collect nothing until a viewer connects, so a Tracy
+    # build can still be run on its own without buffering zones forever.
+    set(TRACY_ON_DEMAND ON CACHE BOOL "" FORCE)
+
+    FetchContent_Declare(tracy
+        GIT_REPOSITORY https://github.com/wolfpld/tracy.git
+        GIT_TAG        v0.11.1
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_MakeAvailable(tracy)
+endif()
 
 add_library(stb_headers INTERFACE)
 target_include_directories(stb_headers SYSTEM INTERFACE ${stb_SOURCE_DIR})
@@ -76,12 +105,14 @@ add_library(imgui_lib STATIC
     ${imgui_SOURCE_DIR}/imgui_demo.cpp  # not called; kept available for smoke tests
     ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp
+    ${imgui-filedialog_SOURCE_DIR}/ImGuiFileDialog.cpp
 )
 
 # SYSTEM so -Wall -Wextra never fires inside ImGui's own headers.
 target_include_directories(imgui_lib SYSTEM PUBLIC
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
+    ${imgui-filedialog_SOURCE_DIR}
 )
 target_compile_features(imgui_lib PUBLIC cxx_std_17)
 target_link_libraries(imgui_lib PUBLIC Vulkan::Vulkan glfw)
@@ -96,12 +127,16 @@ add_executable(VulkanTest
     src/renderer/Buffer.cpp
     src/renderer/Descriptor.cpp
     src/renderer/GlmTypes.cpp
+    src/renderer/GpuProfiler.cpp
     src/renderer/Image.cpp
     src/renderer/Pipeline.cpp
     src/renderer/Renderer.cpp
+    src/renderer/ShadowMap.cpp
     src/renderer/Swapchain.cpp
+    src/renderer/Texture.cpp
     src/renderer/VulkanContext.cpp
     src/scene/Camera.cpp
+    src/scene/Frustum.cpp
     src/scene/InputController.cpp
     src/scene/Mesh.cpp
     src/scene/Model.cpp
@@ -111,12 +146,25 @@ add_executable(VulkanTest
     src/utils/File.cpp
     src/utils/VulkanDebugUtils.cpp
     src/utils/stb_tinyobj_impl.cpp
+    src/scene/AssetManager.cpp
+    src/utils/JobSystem.cpp
 )
 
 target_include_directories(VulkanTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 target_compile_options(VulkanTest PRIVATE
     $<$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>:-Wall;-Wextra>
+)
+
+# src/scene/Camera.cpp includes <glm/ext/matrix_clip_space.hpp> directly and
+# never sees the #defines in src/renderer/GlmTypes.hpp, so glm::perspective was
+# compiling to the OpenGL [-1,1] depth variant there while the rest of the
+# project assumed Vulkan's [0,1]. Vulkan clips z < 0, which silently dropped
+# everything nearer than 2nf/(n+f). Define them for the whole target so every
+# translation unit agrees; the frustum plane extraction depends on it.
+target_compile_definitions(VulkanTest PRIVATE
+    GLM_FORCE_RADIANS
+    GLM_FORCE_DEPTH_ZERO_TO_ONE
 )
 
 target_link_libraries(VulkanTest PRIVATE
@@ -129,6 +177,12 @@ target_link_libraries(VulkanTest PRIVATE
     tinyobjloader_headers
     imgui_lib
 )
+
+# Tracy::TracyClient carries TRACY_ENABLE as a PUBLIC definition, which is what
+# flips the macros in src/utils/Profile.hpp on.
+if(VKT_ENABLE_TRACY)
+    target_link_libraries(VulkanTest PRIVATE Tracy::TracyClient)
+endif()
 
 # Symlink the whole assets/ tree into the build directory. Every asset path in
 # the code is CWD-relative, so the binary must run with CWD = build dir; the
@@ -160,6 +214,7 @@ endif()
 set(SHADERS
     shader.vert          vert.spv
     shader.frag          frag.spv
+    shadow.vert          shadow_vert.spv
     shader_compute.vert  compute_vert.spv
     shader_compute.frag  compute_frag.spv
     shader.comp          compute.spv

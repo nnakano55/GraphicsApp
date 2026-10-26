@@ -8,11 +8,11 @@ Pipeline::Pipeline(
     VkExtent2D swapchainExtent,
     VkFormat swapchainImageFormat,
     VkFormat depthFormat,
-    VkDescriptorSetLayout descriptorSetLayout
+    const std::array<VkDescriptorSetLayout, 2>& descriptorSetLayouts
 ) : m_context(context) {
     try {
         createRenderPass(swapchainImageFormat, depthFormat);
-        createGraphicsPipeline(swapchainExtent, descriptorSetLayout);
+        createGraphicsPipeline(swapchainExtent, descriptorSetLayouts);
     } catch (const std::exception& e) {
         cleanup();
         throw std::runtime_error(

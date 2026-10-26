@@ -1,11 +1,10 @@
 #pragma once
 
 #include "renderer/GlmTypes.hpp"
-#include "scene/Model.hpp"
-#include <memory>
+#include "scene/AssetHandle.hpp"
 
 struct RenderObject {
-    std::shared_ptr<Model> model;
+    ModelHandle model;
     Transform transform;
 };
 

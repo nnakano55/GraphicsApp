@@ -3,6 +3,17 @@
 #include <stdexcept>
 #include <vulkan/vulkan_core.h>
 
+std::atomic<uint32_t> Buffer::s_liveCount{0};
+std::atomic<uint64_t> Buffer::s_liveBytes{0};
+
+uint32_t Buffer::liveCount() {
+    return s_liveCount.load(std::memory_order_relaxed);
+}
+
+uint64_t Buffer::liveBytes() {
+    return s_liveBytes.load(std::memory_order_relaxed);
+}
+
 Buffer::Buffer(
     VulkanContext& context,
     VkDeviceSize size,
@@ -25,10 +36,18 @@ void Buffer::destroy() noexcept {
     vkDestroyBuffer(device, m_buffer, nullptr);
     vkFreeMemory(device, m_memory, nullptr);
 
+    // Only a buffer createBuffer() actually counted in. A moved-from Buffer
+    // never reaches here (m_context is null), so no double decrement.
+    if (m_allocationSize != 0) {
+        s_liveCount -= 1;
+        s_liveBytes -= m_allocationSize;
+    }
+
     m_buffer = VK_NULL_HANDLE;
     m_memory = VK_NULL_HANDLE;
     m_context = nullptr;
     m_size = 0;
+    m_allocationSize = 0;
     m_memoryProperties = 0;
 }
 
@@ -37,11 +56,13 @@ Buffer::Buffer(Buffer&& other) noexcept :
     m_buffer(other.m_buffer),
     m_memory(other.m_memory),
     m_size(other.m_size),
+    m_allocationSize(other.m_allocationSize),
     m_memoryProperties(other.m_memoryProperties) {
     other.m_buffer = VK_NULL_HANDLE;
     other.m_memory = VK_NULL_HANDLE;
     other.m_context = nullptr;
     other.m_size = 0;
+    other.m_allocationSize = 0;
     other.m_memoryProperties = 0;
 }
 
@@ -53,12 +74,14 @@ Buffer& Buffer::operator=(Buffer&& other) noexcept {
         m_buffer = other.m_buffer;
         m_memory = other.m_memory;
         m_size = other.m_size;
+        m_allocationSize = other.m_allocationSize;
         m_memoryProperties = other.m_memoryProperties;
 
         other.m_buffer = VK_NULL_HANDLE;
         other.m_memory = VK_NULL_HANDLE;
         other.m_context = nullptr;
         other.m_size = 0;
+        other.m_allocationSize = 0;
         other.m_memoryProperties = 0;
     }
 

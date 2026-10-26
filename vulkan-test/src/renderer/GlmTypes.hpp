@@ -2,17 +2,26 @@
 #include <glm/ext/matrix_float3x3.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 #include <glm/fwd.hpp>
 #include <vulkan/vulkan.h>
 #include <vulkan/vulkan_core.h>
 
-#define GLM_FORCE_RADIANS
-#define GLM_FORCE_DEPTH_ZERO_TO_ONE
+// GLM_FORCE_RADIANS and GLM_FORCE_DEPTH_ZERO_TO_ONE are set for the whole
+// target in CMakeLists.txt. Defining them here as well only half-worked: TUs
+// that reach glm through another header first (src/scene/Camera.cpp) never saw
+// them, and glm::perspective there silently compiled the OpenGL [-1,1] depth
+// variant.
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/hash.hpp>
 
+// TODO(N2): int debugView (doc: N2 table).
+// TODO(S1): alignas(16) glm::vec3 lightDirection - direction TOWARD the light.
+// TODO(S7): glm::mat4 lightViewProjection, glm::vec4 shadowParams.
+// Every GLSL copy of this block (shader.vert, shader.frag, shadow.vert) must
+// change with it, field for field - consider one shared #include. Doc: C5.
 struct FrameUniforms {
     glm::mat4 view;
     glm::mat4 projection;
@@ -23,6 +32,7 @@ struct FrameUniforms {
     alignas(16) glm::vec3 ambientColor;
     float ambientIntensity;
     int specularModel;
+    int debugView;
 };
 
 struct Transform {
@@ -38,11 +48,40 @@ struct ObjectPushConstants {
     glm::mat4 normal{1.0f};
 };
 
+struct alignas(16) MaterialUniform {
+    alignas(16) glm::vec4 baseColor{1.0f};
+    alignas(16) glm::vec4 specularColor{1.0f};
+
+    // x = specularStrength
+    // y = shininess
+    // z/w reserved
+    // TODO(N6): z = normalStrength, w = flags (1 = normal map on,
+    // 2 = flip green), or a fourth vec4 if that reads better.
+    alignas(16) glm::vec4 parameters{0.5f, 32.0f, 0.0f, 0.0f};
+};
+
+struct Material {
+    glm::vec3 baseColor{1.0f};
+    glm::vec3 specularColor{1.0f};
+
+    float specularStrength = 0.5f;
+    float shininess = 32.0f;
+
+    // Later:
+    // std::shared_ptr<Texture> baseColorTexture;
+    MaterialUniform toUniform() const;
+};
+
+// TODO(N1a): glm::vec4 tangent{0.0f} - xyz = tangent, w = handedness (+-1).
+// Attribute location 4, VK_FORMAT_R32G32B32A32_SFLOAT; the array below grows
+// to 5 (and Pipeline.hpp with it). Add it to operator== and the hash too.
+// Doc: A3, N1.
 struct Vertex {
     glm::vec3 pos;
     glm::vec3 color;
     glm::vec3 normal;
     glm::vec2 texCoord;
+    glm::vec4 tangent{0.0f};
 
     static VkVertexInputBindingDescription getBindingDescription() {
         VkVertexInputBindingDescription bindingDescription{};
@@ -53,8 +92,9 @@ struct Vertex {
         return bindingDescription;
     }
 
-    static std::array<VkVertexInputAttributeDescription, 4> getAttributeDescriptions() {
-        std::array<VkVertexInputAttributeDescription, 4> attributeDescriptions{};
+    static std::array<VkVertexInputAttributeDescription, 5> getAttributeDescriptions() {
+
+        std::array<VkVertexInputAttributeDescription, 5> attributeDescriptions{};
 
         attributeDescriptions[0].binding = 0;
         attributeDescriptions[0].location = 0;
@@ -76,6 +116,11 @@ struct Vertex {
         attributeDescriptions[3].format = VK_FORMAT_R32G32_SFLOAT;
         attributeDescriptions[3].offset = offsetof(Vertex, texCoord);
 
+        attributeDescriptions[4].binding = 0;
+        attributeDescriptions[4].location = 4;
+        attributeDescriptions[4].format = VK_FORMAT_R32G32B32A32_SFLOAT;
+        attributeDescriptions[4].offset = offsetof(Vertex, texCoord);
+
         return attributeDescriptions;
     }
 
@@ -83,7 +128,8 @@ struct Vertex {
         return pos == other.pos &&
         color == other.color &&
         normal == other.normal &&
-        texCoord == other.texCoord;
+        texCoord == other.texCoord &&
+        tangent == other.tangent;
     }
 };
 
@@ -99,11 +145,14 @@ struct hash<Vertex> {
             hash<glm::vec3>{}(vertex.normal);
         const size_t texCoordHash =
             hash<glm::vec2>{}(vertex.texCoord);
+        const size_t tagentHash =
+            hash<glm::vec4>{}(vertex.tangent);
 
         return posHash ^
-               (colorHash << 1) ^
-               (normalHash << 2) ^
-               (texCoordHash << 3);
+        (colorHash << 1) ^
+        (normalHash << 2) ^
+        (texCoordHash << 3) ^
+        (tagentHash << 4);
     }
 };
 }

@@ -5,6 +5,8 @@
 #include "VulkanTypes.hpp"
 #include "../utils/VulkanDebugUtils.hpp"
 #include <GLFW/glfw3.h>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <iostream>
 #include <set>
@@ -148,11 +150,34 @@ private:
 
         std::vector<const char*> extensions(glfwExtensions, glfwExtensions + glfwExtensionCount);
 
-        if (enableValidationLayers) {
+        // Debug labels and object names need VK_EXT_debug_utils even with
+        // validation off - a Release build under RenderDoc is exactly when you
+        // want them. The validation layer provides the extension itself, so
+        // with layers on it is always there; without them, ask the instance.
+        m_debugUtilsEnabled = enableValidationLayers
+            || isInstanceExtensionSupported(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+
+        if (m_debugUtilsEnabled) {
             extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
         }
 
         return extensions;
+    }
+
+    static bool isInstanceExtensionSupported(const char* name) {
+        uint32_t count = 0;
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
+
+        std::vector<VkExtensionProperties> properties(count);
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, properties.data());
+
+        for (const VkExtensionProperties& property : properties) {
+            if (strcmp(name, property.extensionName) == 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     void populateDebugMessengerCreateInfo(VkDebugUtilsMessengerCreateInfoEXT& createInfo) {
@@ -444,6 +469,10 @@ private:
     VkCommandPool m_commandPool = VK_NULL_HANDLE;
 
     bool enableValidationLayers = true;
+
+    // Set by getRequiredExtensions(): whether VK_EXT_debug_utils is on the
+    // instance, and so whether the label/name entry points may be loaded.
+    bool m_debugUtilsEnabled = false;
 
     QueueFamilyIndices m_queueFamilyIndices;
     SwapChainSupportDetails m_swapchainSupportDetails;

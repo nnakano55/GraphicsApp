@@ -2,6 +2,8 @@
 #pragma once
 
 #include "VulkanContext.hpp"
+#include <atomic>
+#include <cstdint>
 #include <vulkan/vulkan_core.h>
 
 class Buffer {
@@ -26,6 +28,12 @@ public:
     VkDeviceSize getSize() const;
 
     void uploadData(const void* data, VkDeviceSize size, VkDeviceSize offset = 0);
+
+    // Process-wide totals over every live Buffer, for the profiler overlay.
+    // Bytes are what the driver actually allocated (memRequirements.size),
+    // which is often more than the size that was asked for.
+    static uint32_t liveCount();
+    static uint64_t liveBytes();
 
 private:
     void destroy() noexcept;
@@ -58,6 +66,13 @@ private:
         }
 
         vkBindBufferMemory(device, m_buffer, m_memory, 0);
+
+        // Count this buffer in only here, after the allocation succeeded - a
+        // throw above must not leave the counters inflated. The matching
+        // decrement lives in destroy().
+        m_allocationSize = allocInfo.allocationSize;
+        s_liveCount += 1;
+        s_liveBytes += m_allocationSize;
     }
 
 private:
@@ -65,7 +80,12 @@ private:
     VkBuffer m_buffer = VK_NULL_HANDLE;
     VkDeviceMemory m_memory = VK_NULL_HANDLE;
     VkDeviceSize m_size = 0;
+    VkDeviceSize m_allocationSize = 0;  // 0 until counted in by createBuffer()
     VkMemoryPropertyFlags m_memoryProperties = 0;
-    
+
+    // Atomics although every Buffer is created on the main thread today: the
+    // day a worker builds a staging buffer, plain ints would silently tear.
+    static std::atomic<uint32_t> s_liveCount;
+    static std::atomic<uint64_t> s_liveBytes;
 };
 

@@ -3,19 +3,51 @@
 
 #include "VulkanContext.hpp"
 #include "Buffer.hpp"
-#include <array>
+#include <cstdint>
+#include <vector>
 #include <vulkan/vulkan_core.h>
 
 class DescriptorManager {
 public:
-    DescriptorManager(VulkanContext& context, uint32_t framesInFlight);
+    DescriptorManager(
+        VulkanContext& context,
+        uint32_t framesInFlight,
+        uint32_t maxMaterials
+    );
     ~DescriptorManager();
 
     DescriptorManager(const DescriptorManager&) = delete;
     DescriptorManager& operator=(const DescriptorManager&) = delete;
 
-    VkDescriptorSetLayout getLayout() const;
-    VkDescriptorSet getSet(uint32_t frameIndex) const;
+    VkDescriptorSetLayout getFrameLayout() const;
+    VkDescriptorSetLayout getMaterialLayout() const;
+    VkDescriptorSet getFrameSet(uint32_t frameIndex) const;
+
+    std::vector<VkDescriptorSet> allocateMaterialSets(uint32_t framesInFlight);
+
+    // Sets handed out from m_pool so far, and the pool's maxSets. The pool is
+    // never reset or freed from, so allocated only ever grows; when it reaches
+    // capacity the next allocation fails. ImGui's pool is separate and not
+    // counted here.
+    uint32_t getAllocatedSetCount() const;
+    uint32_t getSetCapacity() const;
+
+    // TODO(S7): a one-time write of the shadow map (view, comparison
+    // sampler, ShadowMap::SAMPLED_LAYOUT) to binding 1 of every frame set.
+    void updateFrameSet(
+        uint32_t frameIndex,
+        const Buffer& frameBuffer,
+        VkDeviceSize range
+    );
+
+    // TODO(N4a): a normal-map image view, written to binding 2.
+    void updateMaterialSet(
+        VkDescriptorSet set,
+        const Buffer& materialBuffer,
+        VkDeviceSize range,
+        VkImageView textureImageView,
+        VkSampler textureSampler
+    );
 
     void updateDescriptorSet(
         uint32_t frameIndex,
@@ -38,87 +70,29 @@ public:
     );
 
 private:
-    void createDescriptorSetLayout() {
-        VkDescriptorSetLayoutBinding uboLayoutBinding;
-        uboLayoutBinding.binding = 0;
-        uboLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        uboLayoutBinding.descriptorCount = 1;
-        uboLayoutBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-        uboLayoutBinding.pImmutableSamplers = nullptr;
+    void createDescriptorSetLayouts();
 
-        VkDescriptorSetLayoutBinding samplerLayoutBinding;
-        samplerLayoutBinding.binding = 1;
-        samplerLayoutBinding.descriptorCount = 1;
-        samplerLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        samplerLayoutBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-        samplerLayoutBinding.pImmutableSamplers = nullptr;
+    void createDescriptorPool(uint32_t framesInFlight, uint32_t maxMaterials);
 
-        std::array<VkDescriptorSetLayoutBinding, 2> bindings = {uboLayoutBinding, samplerLayoutBinding};
-        VkDescriptorSetLayoutCreateInfo layoutInfo{};
-        layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
-        layoutInfo.pBindings = bindings.data();
-
-        if (vkCreateDescriptorSetLayout(m_context.getDevice(), &layoutInfo, nullptr, &m_layout) != VK_SUCCESS) {
-            throw std::runtime_error("failed to create descriptor set layout");
-        }
-    }
-
-    void createDescriptorPool(uint32_t framesInFlight) {
-        std::array<VkDescriptorPoolSize, 2> poolSizes{};
-        poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        poolSizes[0].descriptorCount = static_cast<uint32_t>(framesInFlight);
-        poolSizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        poolSizes[1].descriptorCount = static_cast<uint32_t>(framesInFlight);
-
-        VkDescriptorPoolCreateInfo poolInfo{};
-        poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
-        poolInfo.pPoolSizes = poolSizes.data();
-        poolInfo.maxSets = static_cast<uint32_t>(framesInFlight);
-
-        if (vkCreateDescriptorPool(m_context.getDevice(), &poolInfo, nullptr, &m_pool) != VK_SUCCESS) {
-            throw std::runtime_error("failed to create descriptor pool");
-        }
-    }
-
-    void allocateDescriptorSets(uint32_t framesInFlight) {
-        std::vector<VkDescriptorSetLayout> layouts(framesInFlight, m_layout);
-        VkDescriptorSetAllocateInfo allocInfo{};
-        allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-        allocInfo.descriptorPool = m_pool;
-        allocInfo.descriptorSetCount = static_cast<uint32_t>(framesInFlight);
-        allocInfo.pSetLayouts = layouts.data();
-
-        m_sets.resize(framesInFlight);
-        if (vkAllocateDescriptorSets(m_context.getDevice(), &allocInfo, m_sets.data()) != VK_SUCCESS) {
-            throw std::runtime_error("failed to allocate descriptor sets");
-        }
-    }
+    void allocateFrameSets(uint32_t framesInFlight);
     
-    void cleanup() {
-        VkDevice device = m_context.getDevice();
-
-        if (m_pool != VK_NULL_HANDLE) {
-            vkDestroyDescriptorPool(device, m_pool, nullptr);
-            m_pool = VK_NULL_HANDLE;
-        }
-
-        if (m_layout != VK_NULL_HANDLE) {
-            vkDestroyDescriptorSetLayout(device, m_layout, nullptr);
-            m_layout = VK_NULL_HANDLE;
-        }
-
-        m_sets.clear();
-    }
+    void cleanup();
 
 private:
     VulkanContext& m_context;
 
-    VkDescriptorSetLayout m_layout = VK_NULL_HANDLE;
-    VkDescriptorPool m_pool = VK_NULL_HANDLE;
     std::vector<VkDescriptorSet> m_sets;
-    
+
+    VkDescriptorSetLayout m_frameLayout = VK_NULL_HANDLE;
+    VkDescriptorSetLayout m_materialLayout = VK_NULL_HANDLE;
+    VkDescriptorPool m_pool = VK_NULL_HANDLE;
+    std::vector<VkDescriptorSet> m_frameSets;
+
+    // For the profiler overlay. Counted after each successful allocation;
+    // nothing is ever freed back to the pool, so the count only grows.
+    uint32_t m_allocatedSetCount = 0;
+    uint32_t m_setCapacity = 0;
+
 };
 
 

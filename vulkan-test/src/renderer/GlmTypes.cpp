@@ -12,3 +12,20 @@ glm::mat4 Transform::matrix() const {
 
     return result;
 }
+
+MaterialUniform Material::toUniform() const {
+    MaterialUniform uniform{};
+
+    uniform.baseColor = glm::vec4(baseColor, 1.0f);
+    uniform.specularColor =
+        glm::vec4(specularColor, 1.0f);
+
+    uniform.parameters = glm::vec4(
+        specularStrength,
+        shininess,
+        0.0f,
+        0.0f
+    );
+
+    return uniform;
+}
