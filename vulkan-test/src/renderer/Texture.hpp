@@ -21,6 +21,11 @@ struct CpuTextureData {
     std::vector<uint8_t> pixels;
 };
 
+enum ColorSpace {
+    Srgb,
+    Linear,
+};
+
 // A sampled image plus its mip chain, left in SHADER_READ_ONLY_OPTIMAL and
 // ready to be written into a descriptor set. Does NOT own a sampler: one
 // sampler is shared by every texture and lives in Renderer.
@@ -30,7 +35,7 @@ public:
     // single-time command buffers, and blocks until they complete.
     // TODO(N3a): add a ColorSpace parameter (Srgb for colour, Linear for
     // normal maps and other data).
-    Texture(VulkanContext& context, const CpuTextureData& data);
+    Texture(VulkanContext& context, const CpuTextureData& data, ColorSpace colorSpace);
 
     Texture(const Texture&) = delete;
     Texture& operator=(const Texture&) = delete;

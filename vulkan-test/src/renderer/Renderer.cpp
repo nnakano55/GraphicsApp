@@ -60,6 +60,7 @@ Renderer::Renderer(Window& window, VulkanContext& context)
     createMaterialBuffers();
     createTextureSampler();
     m_pendingTexture = createDefaultTexture();
+    m_pendingNormalMap = createDefaultNormalMap();
     configureDescriptorSets();
     createCommandBuffers();
     createSyncObjects();
@@ -120,7 +121,9 @@ Renderer::~Renderer() {
 
     // Textures own Images, which need the device alive.
     m_frameTextures = {};
+    m_frameNormalMaps = {};
     m_pendingTexture.reset();
+    m_pendingNormalMap.reset();
 
     m_swapchain.reset();   // framebuffers before render pass
     m_pipeline.reset();
@@ -168,7 +171,7 @@ void Renderer::drawFrame(
 
     // The fence proves the GPU is done reading this frame's descriptor sets,
     // so this is the one point in the frame where rewriting them is legal.
-    refreshMaterialTexture(m_currentFrame);
+    refreshMaterialTextures(m_currentFrame);
 
     uint32_t imageIndex;
 
@@ -325,21 +328,34 @@ void Renderer::setTexture(std::shared_ptr<const Texture> texture) {
     m_pendingTexture = std::move(texture);
 }
 
-void Renderer::refreshMaterialTexture(uint32_t frameIndex) {
-    if (m_frameTextures[frameIndex] == m_pendingTexture) {
+void Renderer::setNormalMap(std::shared_ptr<const Texture> texture) {
+    if (texture == nullptr) {
+        return;
+    }
+    
+    m_pendingNormalMap = std::move(texture);
+}
+
+void Renderer::refreshMaterialTextures(uint32_t frameIndex) {
+    if (m_frameTextures[frameIndex] == m_pendingTexture &&
+        m_frameNormalMaps[frameIndex] == m_pendingNormalMap) {
         return;
     }
 
+    // N4a: pass m_pendingNormalMap->getImageView() as binding 2 here too.
     m_descriptors->updateMaterialSet(
         m_materialDescriptorSets[frameIndex],
         m_materialUniformBuffers[frameIndex],
         sizeof(MaterialUniform),
         m_pendingTexture->getImageView(),
+        m_pendingNormalMap->getImageView(),
         m_textureSampler
     );
 
     m_frameTextures[frameIndex] = m_pendingTexture;
+    m_frameNormalMaps[frameIndex] = m_pendingNormalMap;
 }
+
 
 void Renderer::requestReset() {
     m_resetRequested = true;

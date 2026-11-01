@@ -8,6 +8,7 @@
 #include "AssetHandle.hpp"
 #include "../utils/JobSystem.hpp"
 #include "../utils/ConcurrentQueue.hpp"
+#include "renderer/Texture.hpp"
 
 class AssetManager {
 public:
@@ -24,7 +25,8 @@ public:
     // a path already known returns the existing handle instead of decoding it
     // twice.
     TextureHandle loadTextureAsync(
-        const std::filesystem::path& path
+        const std::filesystem::path& path,
+        ColorSpace colorSpace
     );
 
     // Drains both completion queues and performs the GPU-side work on the

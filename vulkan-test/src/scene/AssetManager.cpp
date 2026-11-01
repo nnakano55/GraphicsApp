@@ -174,7 +174,7 @@ void AssetManager::processGpuUploads(
                     CpuTimer uploadTimer;
                     {
                         PROFILE_ZONE("Texture upload");
-                        record.texture = std::make_shared<Texture>(context, std::move(message.texture));
+                        record.texture = std::make_shared<Texture>(context, std::move(message.texture), message.colorSpace);
                     }
                     const float uploadMs = uploadTimer.elapsedMs();
 
@@ -331,11 +331,11 @@ CpuModelData AssetManager::loadObjCpu(const std::filesystem::path& path) {
             mesh.indices.push_back(it->second);
         }
 
-        // TODO(N0b): if no index in this shape had a normal_index, every
+        // If no index in this shape had a normal_index, every
         // normal is still zero. Generate smooth normals here (share
         // Model::generateSmoothNormals() as a free function). Doc: N0.
         //
-        // TODO(N1b): then generateTangents(mesh.vertices, mesh.indices) -
+        // Then generateTangents(mesh.vertices, mesh.indices) -
         // after dedup and after normals exist. Accumulate per-triangle T/B,
         // Gram-Schmidt against N, w = handedness sign. Negate the v-deltas:
         // the loader stores 1 - v, which mirrors B. Doc: A3, N1.
@@ -360,18 +360,17 @@ CpuModelData AssetManager::loadObjCpu(const std::filesystem::path& path) {
     return result;
 }
 
-void generateTangents();
-
-// TODO(N3b): take a colour space, carry it in TextureLoadSuccess to the
+// Take a colour space, carry it in TextureLoadSuccess to the
 // Texture constructor, and make the dedup key path + colour space - the same
 // file as albedo and as a normal map are two different GPU images. Doc: N3.
 TextureHandle AssetManager::loadTextureAsync(
-    const std::filesystem::path& requestedPath
+    const std::filesystem::path& requestedPath,
+    ColorSpace colorSpace
 ) {
     const std::filesystem::path path =
         std::filesystem::weakly_canonical(requestedPath);
 
-    const std::string key = path.string();
+    const std::string key = path.string() + (colorSpace == ColorSpace::Linear ? "|linear" : "|srgb");
 
     if (const auto existing = m_texturePaths.find(key);
         existing != m_texturePaths.end()) {
@@ -391,7 +390,7 @@ TextureHandle AssetManager::loadTextureAsync(
     m_texturePaths.emplace(key, id);
 
     const auto submittedAt = CpuTimer::Clock::now();
-    m_jobs.submit([this, id, path, submittedAt] {
+    m_jobs.submit([this, id, path, submittedAt, colorSpace] {
         const float queueWaitMs = CpuTimer::msSince(submittedAt);
         try {
             const auto decodeTextureStartedAt = CpuTimer::Clock::now();
@@ -402,6 +401,7 @@ TextureHandle AssetManager::loadTextureAsync(
                 TextureLoadSuccess{
                     .id = id,
                     .texture = std::move(data),
+                    .colorSpace = colorSpace,
                     .queueWaitMs = queueWaitMs,
                     .cpuMs = cpuMs
                 }
@@ -430,7 +430,7 @@ CpuTextureData AssetManager::decodeTextureCpu(
 
     if (!pixels) {
         stbi_image_free(pixels);
-        throw std::runtime_error(std::string("Failed to load texture: ", stbi_failure_reason()));
+        throw std::runtime_error(std::string("Failed to load texture: ") + stbi_failure_reason());
     }
 
     CpuTextureData result {

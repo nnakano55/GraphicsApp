@@ -85,6 +85,7 @@ void DescriptorManager::updateMaterialSet(
     const Buffer& materialBuffer,
     VkDeviceSize range,
     VkImageView textureImageView,
+    VkImageView normalMapImageView,
     VkSampler textureSampler
 ) {
     VkDescriptorBufferInfo bufferInfo{};
@@ -97,7 +98,12 @@ void DescriptorManager::updateMaterialSet(
     imageInfo.imageView = textureImageView;
     imageInfo.sampler = textureSampler;
 
-    std::array<VkWriteDescriptorSet, 2> writes{};
+    VkDescriptorImageInfo normalMapImageInfo{};
+    normalMapImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    normalMapImageInfo.imageView = normalMapImageView;
+    normalMapImageInfo.sampler = textureSampler;
+
+    std::array<VkWriteDescriptorSet, 3> writes{};
 
     writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     writes[0].dstSet = set;
@@ -112,6 +118,13 @@ void DescriptorManager::updateMaterialSet(
     writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     writes[1].descriptorCount = 1;
     writes[1].pImageInfo = &imageInfo;
+
+    writes[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[2].dstSet = set;
+    writes[2].dstBinding = 2;
+    writes[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    writes[2].descriptorCount = 1;
+    writes[2].pImageInfo = &normalMapImageInfo;
 
     vkUpdateDescriptorSets(
         m_context.getDevice(),
@@ -295,12 +308,19 @@ void DescriptorManager::createDescriptorSetLayouts() {
     textureBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     textureBinding.descriptorCount = 1;
     textureBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    VkDescriptorSetLayoutBinding normalMapBinding{};
+    normalMapBinding.binding = 2;
+    normalMapBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    normalMapBinding.descriptorCount = 1;
+    normalMapBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     
     // TODO(N4a): binding 2 = normal map, COMBINED_IMAGE_SAMPLER, fragment
     // stage. Doc: C7, N4.
-    std::array<VkDescriptorSetLayoutBinding, 2> bindings{
+    std::array<VkDescriptorSetLayoutBinding, 3> bindings{
         materialBufferBinding,
-        textureBinding
+        textureBinding,
+        normalMapBinding
     };
 
     VkDescriptorSetLayoutCreateInfo materialInfo{};
@@ -334,7 +354,7 @@ void DescriptorManager::createDescriptorPool(uint32_t framesInFlight, uint32_t m
     // + framesInFlight (shadow map). An undersized pool only fails at
     // allocation time.
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[1].descriptorCount = materialSetCount;
+    poolSizes[1].descriptorCount = materialSetCount * 2;
 
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;

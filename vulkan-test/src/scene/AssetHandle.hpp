@@ -56,6 +56,7 @@ struct TextureLoadSuccess {
     CpuTextureData texture;
     // TODO(N3b): the colour space requested in loadTextureAsync().
 
+    ColorSpace colorSpace;
     float queueWaitMs = 0.0f;
     float cpuMs = 0.0f;
 };

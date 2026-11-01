@@ -12,6 +12,7 @@
 #include "../scene/Frustum.hpp"
 #include "renderer/GlmTypes.hpp"
 #include "renderer/GpuProfiler.hpp"
+#include "renderer/Texture.hpp"
 #include "renderer/VulkanContext.hpp"
 #include "scene/AssetHandle.hpp"
 #include "scene/LightingSettings.hpp"
@@ -91,6 +92,7 @@ private:
                 // Must come after processGpuUploads: that call is what promotes a
                 // decoded texture to AssetState::Ready.
                 publishTexture();
+                publishNormalMap();
             }
             timings.uploadMs = phaseTimer.elapsedMs();
 
@@ -180,6 +182,26 @@ private:
 
         m_renderer.setTexture(std::move(texture));
         m_activeTextureHandle = m_pendingTextureHandle;
+    }
+
+    void publishNormalMap() {
+        if (!m_pendingNormalMapTextureHandle || m_activeNormalMapTextureHandle.id == m_pendingNormalMapTextureHandle.id) {
+            return;
+        }
+
+        auto texture = m_assets.tryGetTexture(m_pendingNormalMapTextureHandle);
+        if (texture == NULL) {
+            return;
+        }
+
+        if (m_assets.getState(m_pendingNormalMapTextureHandle) == AssetState::Failed) {
+            std::cerr << "Failed to publish texture:\n"<< m_assets.getError(m_pendingNormalMapTextureHandle) << std::endl;
+            m_pendingNormalMapTextureHandle = {};
+            return;
+        }
+
+        m_renderer.setNormalMap(std::move(texture));
+        m_activeNormalMapTextureHandle = m_pendingNormalMapTextureHandle;
     }
 
     void drawSceneUi() {
@@ -294,6 +316,8 @@ private:
         ImGui::SliderFloat("Specular strength", &m_material.specularStrength, 0.0f, 1.0f);
         ImGui::SliderFloat("Shininess", &m_material.shininess, 0.0f, 100.0f);
         // TODO(N6): normal strength slider (0 = flat), enable, flip green.
+        ImGui::SliderFloat("Normal strength", &m_material.normalStrength, 0.0f, 1.0f);
+        ImGui::Checkbox("Flip green", &m_material.flipGreen);
 
         ImGui::End();
     }
@@ -467,6 +491,15 @@ private:
         // TODO(S0): per-object transform widgets - every load lands at
         // Transform{}, so casters and receivers overlap at the origin.
 
+        if (ImGui::Button("Load Normal Map")) {
+            ImGui::SetNextWindowSize(ImVec2(600, 450), ImGuiCond_FirstUseEver);
+            ImGuiFileDialog::Instance()->OpenDialog(
+                "ChooseNormalMap",
+                "Choose File",
+                ".png,.jpg,.jpeg,.bmp"
+            );
+        }
+
         if (ImGuiFileDialog::Instance()->Display("ChooseModel")) {
             if (ImGuiFileDialog::Instance()->IsOk()) {
                 std::string filePathName = ImGuiFileDialog::Instance()->GetFilePathName();
@@ -479,7 +512,15 @@ private:
         if (ImGuiFileDialog::Instance()->Display("ChooseTexture")) {
             if (ImGuiFileDialog::Instance()->IsOk()) {
                 std::string filePathName = ImGuiFileDialog::Instance()->GetFilePathName();
-                m_pendingTextureHandle = m_assets.loadTextureAsync(filePathName);
+                m_pendingTextureHandle = m_assets.loadTextureAsync(filePathName, ColorSpace::Srgb);
+            }
+            ImGuiFileDialog::Instance()->Close();
+        }
+
+        if (ImGuiFileDialog::Instance()->Display("ChooseNormalMap")) {
+            if (ImGuiFileDialog::Instance()->IsOk()) {
+                std::string filePathName = ImGuiFileDialog::Instance()->GetFilePathName();
+                m_pendingNormalMapTextureHandle = m_assets.loadTextureAsync(filePathName, ColorSpace::Linear);
             }
             ImGuiFileDialog::Instance()->Close();
         }
@@ -516,6 +557,9 @@ private:
     // renderer. They differ only while a decode/upload is in flight.
     TextureHandle m_pendingTextureHandle{};
     TextureHandle m_activeTextureHandle{};
+
+    TextureHandle m_pendingNormalMapTextureHandle{};
+    TextureHandle m_activeNormalMapTextureHandle{};
 
     // one material for whole env for now
     Material m_material;

@@ -77,6 +77,7 @@ public:
     void setTexture(std::shared_ptr<const Texture> texture);
 
     // TODO(N3c): setNormalMap(), same contract as setTexture().
+    void setNormalMap(std::shared_ptr<const Texture> texture);
 
     void requestReset();
 
@@ -386,14 +387,23 @@ private:
         data.height = 1;
         data.pixels = {126, 126, 126, 126};
 
-        return std::make_shared<Texture>(m_context, data);
+        return std::make_shared<Texture>(m_context, data, ColorSpace::Srgb);
+    }
+    
+    std::shared_ptr<Texture> createDefaultNormalMap() {
+        CpuTextureData data;
+        data.width = 1;
+        data.height = 1;
+        data.pixels = {128, 128, 255, 255};
+
+        return std::make_shared<Texture>(m_context, data, ColorSpace::Linear);
     }
 
     // Rebinds frame `frameIndex`'s material set to m_pendingTexture, if it is
     // not already bound to it. Defined in Renderer.cpp.
     // TODO(N3c): compare BOTH textures against what this frame's set
     // references, and rewrite the set if either differs.
-    void refreshMaterialTexture(uint32_t frameIndex);
+    void refreshMaterialTextures(uint32_t frameIndex);
 
     void createTextureSampler() {
         VkPhysicalDeviceProperties properties{};
@@ -442,10 +452,12 @@ private:
                 m_materialUniformBuffers[i],
                 sizeof(MaterialUniform),
                 m_pendingTexture->getImageView(),
+                m_pendingNormalMap->getImageView(),
                 m_textureSampler
             );
 
             m_frameTextures[i] = m_pendingTexture;
+            m_frameNormalMaps[i] = m_pendingNormalMap;
         }
     }
 
@@ -625,8 +637,10 @@ private:
     // What each frame's material descriptor set actually references. Holding a
     // shared_ptr per slot keeps a replaced texture alive until every frame has
     // been rebound off it, which is what makes the swap stall-free.
-    std::array<std::shared_ptr<const Texture>, MAX_FRAMES_IN_FLIGHT>
-        m_frameTextures;
+    std::array<std::shared_ptr<const Texture>, MAX_FRAMES_IN_FLIGHT> m_frameTextures;
+
+    std::shared_ptr<const Texture> m_pendingNormalMap;
+    std::array<std::shared_ptr<const Texture>, MAX_FRAMES_IN_FLIGHT> m_frameNormalMaps;
 
     // One sampler shared by every texture; outlives all of them.
     VkSampler m_textureSampler = VK_NULL_HANDLE;

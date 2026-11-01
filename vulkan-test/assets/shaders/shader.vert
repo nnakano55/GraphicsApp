@@ -5,11 +5,11 @@ layout(push_constant) uniform ObjectPushConstants {
     mat4 normal;
 } object;
 
-layout(binding = 0) uniform UniformBufferObject {
+layout(set = 0, binding = 0) uniform UniformBufferObject {
     mat4 view;
     mat4 projection;
-    vec3 cameraPosition; // use for specular lighting to be implemented later
-    vec3 lightPosition; // also not used yet, replace albedo?
+    vec3 cameraPosition;
+    vec3 lightPosition;
     vec3 lightColor;
     vec3 ambientColor;
     float ambientIntensity;
@@ -33,31 +33,29 @@ layout(location = 0) out vec3 fragWorldPosition;
 layout(location = 1) out vec3 fragWorldNormal;
 layout(location = 2) out vec3 fragColor;
 layout(location = 3) out vec2 fragTexCoord;
-layout(location = 4) out vec3 fragAmbientColor;
-layout(location = 5) out float fragAmbientIntensity;
-layout(location = 6) out vec3 fragLightPosition;
-layout(location = 7) out vec3 fragLightColor;
-layout(location = 8) out vec3 fragCameraPosition;
-layout(location = 9) flat out int fragSpecularModel;
-layout(location = 10) flat out int fragDebugView;
-layout(location = 11) out vec4 fragWorldTangent;
+layout(location = 4) out vec3 fragWorldTangent;
+layout(location = 5) out vec3 fragWorldBitangent;
 
 void main() {
     vec4 worldPosition = object.model * vec4(inPosition, 1.0);
     fragWorldPosition = worldPosition.xyz;
 
-    fragWorldNormal = normalize(mat3(object.normal) * inNormal);
+    // T lies along the surface, so it uses the model matrix.
+    // N is a normal, so it uses the inverse-transpose.
+    vec3 N = normalize(mat3(object.normal) * inNormal);
+    vec3 T = normalize(mat3(object.model)  * inTangent.xyz);
+    // The two matrices disagree under non-uniform scale; push T back
+    // into the plane perpendicular to N.
+    T = normalize(T - N * dot(N, T));
+    // w = +1 or -1 picks which way B points (mirrored UVs).
+    vec3 B = cross(N, T) * inTangent.w;
+
+    fragWorldNormal = N;
+    fragWorldTangent = T;
+    fragWorldBitangent = B;
 
     fragColor = inColor;
     fragTexCoord = inTexCoord;
-    fragAmbientColor = ubo.ambientColor;
-    fragAmbientIntensity = ubo.ambientIntensity;
-    fragLightPosition = ubo.lightPosition;
-    fragLightColor = ubo.lightColor;
-    fragCameraPosition = ubo.cameraPosition;
-    fragSpecularModel = ubo.specularModel;
-    fragDebugView = ubo.debugView;
-    fragWorldTangent = inTangent;
 
     gl_Position = ubo.projection * ubo.view * worldPosition;
 }

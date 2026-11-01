@@ -46,6 +46,7 @@ public:
         const Buffer& materialBuffer,
         VkDeviceSize range,
         VkImageView textureImageView,
+        VkImageView normalMapImageView,
         VkSampler textureSampler
     );
 

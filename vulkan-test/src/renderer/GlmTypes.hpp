@@ -67,6 +67,10 @@ struct Material {
     float specularStrength = 0.5f;
     float shininess = 32.0f;
 
+    float normalStrength = 1.0f;
+    bool normalMapEnabled = true;
+    bool flipGreen = false;
+
     // Later:
     // std::shared_ptr<Texture> baseColorTexture;
     MaterialUniform toUniform() const;

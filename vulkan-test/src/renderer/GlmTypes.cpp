@@ -20,11 +20,15 @@ MaterialUniform Material::toUniform() const {
     uniform.specularColor =
         glm::vec4(specularColor, 1.0f);
 
+    const uint32_t flags =
+        (normalMapEnabled ? 1u : 0u) |
+        (flipGreen        ? 2u : 0u);
+
     uniform.parameters = glm::vec4(
         specularStrength,
         shininess,
-        0.0f,
-        0.0f
+        normalStrength,
+        static_cast<float>(flags)   // small ints are exact in a float
     );
 
     return uniform;

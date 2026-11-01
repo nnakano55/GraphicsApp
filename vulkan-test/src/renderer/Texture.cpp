@@ -15,12 +15,15 @@
 // and pick the format from it. Doc: A4, N3a.
 namespace {
 constexpr VkFormat TEXTURE_FORMAT = VK_FORMAT_R8G8B8A8_SRGB;
+constexpr VkFormat TEXTURE_FORMAT_LINEAR = VK_FORMAT_R8G8B8A8_UNORM;
 }
 
-Texture::Texture(VulkanContext& context, const CpuTextureData& data) {
-    if (data.width <= 0 || data.height <= 0 || data.width * data.height * 4 < (int)data.pixels.size()) {
+Texture::Texture(VulkanContext& context, const CpuTextureData& data, ColorSpace colorSpace) {
+if (data.width <= 0 || data.height <= 0 ||
+      data.pixels.size() < static_cast<size_t>(data.width) * data.height * 4) {
         throw std::runtime_error("width or height is 0 or area time 4 is less than the pixels size");
     }
+
     uint32_t mipLevels = static_cast<uint32_t>(std::floor(log2(std::max(data.width, data.height)))) + 1;
 
     VkDeviceSize imageSize = data.width * data.height * 4;
@@ -33,11 +36,18 @@ Texture::Texture(VulkanContext& context, const CpuTextureData& data) {
     );
     staging.uploadData(data.pixels.data(), imageSize);
 
+    VkFormat format;
+    switch (colorSpace) {
+        case ColorSpace::Srgb: format = TEXTURE_FORMAT; break;
+        case ColorSpace::Linear: format = TEXTURE_FORMAT_LINEAR; break;
+        default: format = TEXTURE_FORMAT;
+    }
+    
     m_image = std::make_unique<Image>(
         context,
         data.width,
         data.height,
-        TEXTURE_FORMAT,
+        format,
         VK_IMAGE_TILING_OPTIMAL,
         VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
@@ -51,13 +61,13 @@ Texture::Texture(VulkanContext& context, const CpuTextureData& data) {
 
     context.transitionImageLayout(
         m_image->getImage(),
-        TEXTURE_FORMAT,
+        format,
         VK_IMAGE_LAYOUT_UNDEFINED,
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         mipLevels
     );
 
     context.copyBufferToImage(staging.getHandle(), m_image->getImage(), data.width, data.height);
-    context.generateMipmaps(m_image->getImage(), TEXTURE_FORMAT, data.width, data.height, mipLevels);
+    context.generateMipmaps(m_image->getImage(), format, data.width, data.height, mipLevels);
 
 }
