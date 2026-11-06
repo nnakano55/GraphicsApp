@@ -7,9 +7,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Match the flags the old Makefile used; CMake's own defaults are "-g" and
-# "-O3 -DNDEBUG".
-set(CMAKE_CXX_FLAGS_DEBUG   "-g -O0")
-set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
+# "-O3 -DNDEBUG". MSVC keeps its own defaults (/Zi /Od, /O2 /DNDEBUG): it
+# does not understand -g/-O0 and would drop debug info.
+if(NOT MSVC)
+    set(CMAKE_CXX_FLAGS_DEBUG   "-g -O0")
+    set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
+endif()
 
 # `make` with no target built the debug configuration.
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -62,7 +65,7 @@ FetchContent_Declare(imgui
 )
 
 FetchContent_Declare(imgui-filedialog
-    GIT_REPOSITORY git@github.com:aiekick/ImGuiFileDialog.git
+    GIT_REPOSITORY https://github.com/aiekick/ImGuiFileDialog.git
     GIT_TAG        v0.6.8
     SOURCE_SUBDIR  TRUE
 )
@@ -187,11 +190,29 @@ endif()
 # Symlink the whole assets/ tree into the build directory. Every asset path in
 # the code is CWD-relative, so the binary must run with CWD = build dir; the
 # `run` target below encodes that.
+#
+# On Windows a symlink needs Developer Mode (or admin). If it cannot be made,
+# fall back to copying assets/ into the build dir after every build, so
+# freshly compiled .spv files still reach the binary.
 if(NOT EXISTS ${CMAKE_CURRENT_BINARY_DIR}/assets)
     file(CREATE_LINK
         ${CMAKE_CURRENT_SOURCE_DIR}/assets
         ${CMAKE_CURRENT_BINARY_DIR}/assets
-        SYMBOLIC)
+        SYMBOLIC RESULT _assets_link_result)
+    if(NOT _assets_link_result EQUAL 0)
+        set(VKT_COPY_ASSETS ON CACHE INTERNAL "assets/ is copied, not symlinked")
+        message(STATUS "Could not symlink assets/ (${_assets_link_result}); copying it after each build instead")
+    endif()
+endif()
+
+if(VKT_COPY_ASSETS)
+    add_custom_command(TARGET VulkanTest POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                ${CMAKE_CURRENT_SOURCE_DIR}/assets
+                ${CMAKE_CURRENT_BINARY_DIR}/assets
+        COMMENT "Copying assets/ into the build directory"
+        VERBATIM
+    )
 endif()
 
 # --- Shaders -----------------------------------------------------------------
