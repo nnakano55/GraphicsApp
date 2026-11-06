@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include "../core/Window.hpp"
 #include "Image.hpp"
 #include "VulkanContext.hpp"
@@ -130,7 +131,7 @@ private:
     void createImageViews() {
         m_imageViews.resize(m_images.size());
 
-        for (u_int32_t i = 0; i < m_imageViews.size(); i++) {
+        for (uint32_t i = 0; i < m_imageViews.size(); i++) {
             m_imageViews[i] = createImageView(m_images[i], m_imageFormat, VK_IMAGE_ASPECT_COLOR_BIT, 1);
         }
     }

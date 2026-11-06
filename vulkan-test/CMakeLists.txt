@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(VulkanTest LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -117,7 +117,7 @@ target_include_directories(imgui_lib SYSTEM PUBLIC
     ${imgui_SOURCE_DIR}/backends
     ${imgui-filedialog_SOURCE_DIR}
 )
-target_compile_features(imgui_lib PUBLIC cxx_std_17)
+target_compile_features(imgui_lib PUBLIC cxx_std_20)
 target_link_libraries(imgui_lib PUBLIC Vulkan::Vulkan glfw)
 
 # An explicit list rather than a glob: src/HelloTriangle and src/ParticleEffect
