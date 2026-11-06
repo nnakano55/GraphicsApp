@@ -1,4 +1,5 @@
 
+#include <array>
 #include "Pipeline.hpp"
 #include "VulkanContext.hpp"
 #include <stdexcept>

@@ -1,4 +1,5 @@
 
+#include <atomic>
 #include "Buffer.hpp"
 #include <stdexcept>
 #include <vulkan/vulkan_core.h>

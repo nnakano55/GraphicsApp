@@ -1,4 +1,6 @@
 
+#include <mutex>
+#include <functional>
 #include "JobSystem.hpp"
 #include "Profile.hpp"
 #include <exception>

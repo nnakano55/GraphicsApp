@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include "Window.hpp"
 #include "FrameStats.hpp"
 #include "../utils/CpuTimer.hpp"
