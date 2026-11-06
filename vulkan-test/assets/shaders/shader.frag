@@ -34,12 +34,13 @@ layout(location = 0) out vec4 outColor;
 
 float calculateSpecular(
     vec3 N,
+    vec3 Ngeom,
     vec3 L,
     vec3 V,
     int specularModel,
     float shininess
 ) {
-    if (dot(N, L) <= 0.0) {
+    if (dot(Ngeom, L) <= 0.0) {
         return 0.0;
     }
 
@@ -75,7 +76,7 @@ void main() {
         nTs.y = -nTs.y;
 
     nTs.xy *= normalStrength; // 0 = flat, 1 = as authored
-    vec3 N = normalize(mat3(T, B, Ngeom) * nTs);
+    vec3 N = normalMapOn ? normalize(mat3(T, B, Ngeom) * nTs) : Ngeom;
 
     // TODO(S1): directional: L = normalize(ubo.lightDirection).
     // direction from the surface toward the light
@@ -91,6 +92,7 @@ void main() {
 
     float specularAmount = calculateSpecular(
         N,
+        Ngeom,
         L,
         V,
         ubo.specularModel,
@@ -107,10 +109,11 @@ void main() {
     //   ambient + shadow * (diffuse + specular). Doc: B4-B7, S8.
     // TODO(N2): debug view branch before the final write.
     switch(ubo.debugView) {
-        case 0: outColor = vec4(ambient + diffuse + specular, 1.0); break;
-        case 1: outColor = vec4(N * 0.5 + 0.5, 1.0); break;
+        case 1: outColor = vec4(Ngeom * 0.5 + 0.5, 1.0); break;
         case 2: outColor = vec4(T * 0.5 + 0.5, 1.0); break;
-        case 3: outColor = dot(cross(N, T), B) > 0.0 ? vec4(0,1,0,1) : vec4(1,0,0,1); break;
+        case 3: outColor = dot(cross(Ngeom, T), B) > 0.0 ? vec4(0,1,0,1) : vec4(1,0,0,1); break;
+        case 4: outColor = vec4(N * 0.5 + 0.5, 1.0); break;
+        default: outColor = vec4(ambient + diffuse + specular, 1.0); break;
     }
 }
 

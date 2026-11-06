@@ -318,6 +318,7 @@ private:
         // TODO(N6): normal strength slider (0 = flat), enable, flip green.
         ImGui::SliderFloat("Normal strength", &m_material.normalStrength, 0.0f, 1.0f);
         ImGui::Checkbox("Flip green", &m_material.flipGreen);
+        ImGui::Checkbox("Normal Map Enabled", &m_material.normalMapEnabled);
 
         ImGui::End();
     }

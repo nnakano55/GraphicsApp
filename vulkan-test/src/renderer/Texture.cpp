@@ -6,7 +6,6 @@
 #include <cmath>
 #include <memory>
 #include <stdexcept>
-#include <sys/types.h>
 #include <vulkan/vulkan_core.h>
 
 // TODO(N3a): the format is fixed to SRGB. Normal maps (and any data texture)
