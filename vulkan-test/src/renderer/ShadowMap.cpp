@@ -1,6 +1,7 @@
 #include "ShadowMap.hpp"
 
 #include <stdexcept>
+#include <vector>
 #include <vulkan/vulkan_core.h>
 
 // Skeleton: nothing constructs a ShadowMap yet (that is S6). Every create*
@@ -36,7 +37,30 @@ VkImageView ShadowMap::getImageView() const {
 
 VkFormat ShadowMap::chooseFormat() const {
     // TODO(S2): see the header.
-    return VK_FORMAT_D32_SFLOAT;
+    
+    const std::vector<VkFormat> candidates = {VK_FORMAT_D32_SFLOAT, VK_FORMAT_D16_UNORM};
+
+    VkPhysicalDevice physicalDevice = m_context.getPhysicalDevice();
+
+    VkImageTiling tiling = VK_IMAGE_TILING_OPTIMAL;
+
+    VkFormatFeatureFlags features = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+
+    // reused code from VulkanContext.cpp, might make it a reuseable static helper method
+    // also is this even correct?
+    for(VkFormat format : candidates) {
+        VkFormatProperties props;
+        vkGetPhysicalDeviceFormatProperties(physicalDevice, format, &props);
+
+        if (tiling == VK_IMAGE_TILING_LINEAR && (props.linearTilingFeatures & features) == features) {
+            return format;
+        } else if (tiling == VK_IMAGE_TILING_OPTIMAL && (props.optimalTilingFeatures & features) == features) {
+            return format;
+        }
+
+    }
+
+    throw std::runtime_error("failed to find supported format");
 }
 
 void ShadowMap::createImage() {
@@ -47,8 +71,63 @@ void ShadowMap::createSampler() {
     // TODO(S2): see the header.
 }
 
+
+// TODO(S3a): one depth attachment (CLEAR / STORE, UNDEFINED ->
+// SAMPLED_LAYOUT), no colour attachments, and BOTH external
+// dependencies - comment every field with what it protects. Doc: C3.
 void ShadowMap::createRenderPass() {
-    // TODO(S3a): see the header.
+    // copied from Pipeline.cpp, pretty clueless honestly
+    // I don't think it makes sense to have msaa samples on shadow mapping, unless I'm wrong
+    //VkSampleCountFlagBits msaaSamples = m_context.getMsaaSamples();
+    //const bool useResolve = msaaSamples != VK_SAMPLE_COUNT_1_BIT;
+    // TODO: remove unnecessary code
+
+    // I have no idea if this is correct
+    const VkFormat depthFormat = m_context.findDepthFormat();
+
+    // keep one depth attachment
+    VkAttachmentDescription depthAttachment{};
+    depthAttachment.format = depthFormat; // but what is the format?
+    depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    depthAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    depthAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    depthAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    depthAttachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+    VkAttachmentReference depthAttachmentRef{};
+    depthAttachmentRef.attachment = 1;
+    depthAttachmentRef.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+    VkAttachmentReference colorAttachmentResolveRef{};
+    colorAttachmentResolveRef.attachment = 2;
+    colorAttachmentResolveRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.pDepthStencilAttachment = &depthAttachmentRef;
+
+    VkSubpassDependency dependency{};
+    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.dstSubpass = 0;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    dependency.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+    std::vector<VkAttachmentDescription> attachments {depthAttachment};
+    VkRenderPassCreateInfo renderPassInfo{};
+    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+    renderPassInfo.attachmentCount = static_cast<uint32_t>(attachments.size());
+    renderPassInfo.pAttachments = attachments.data();
+    renderPassInfo.subpassCount = 1;
+    renderPassInfo.pSubpasses = &subpass;
+    renderPassInfo.dependencyCount = 1;
+    renderPassInfo.pDependencies = &dependency;
+
+    if (vkCreateRenderPass(m_context.getDevice(), &renderPassInfo, nullptr, &m_renderPass) != VK_SUCCESS) {
+        throw std::runtime_error("failed to create render pass");
+    }
 }
 
 void ShadowMap::createFramebuffer() {

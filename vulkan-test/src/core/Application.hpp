@@ -278,6 +278,8 @@ private:
 
         ImGui::ColorEdit3("Light color", &m_lightingSettings.lightColor.x);
 
+
+
         // TODO(N2): debug view combo (lit / normal / tangent / handedness /
         // mapped normal / shadow factor / light-space depth).
         if (ImGui::BeginCombo("Debug View", LightingHelpers::GetDebugViewName(m_lightingSettings.debugView))) {
@@ -302,6 +304,9 @@ private:
         // frustum ui
         ImGui::Checkbox("Frustum culling", &m_cullingEnabled);
         ImGui::Checkbox("Freeze frustum", &m_freezeFrustum);
+
+        ImGui::SliderFloat("Azimuth Degrees", &m_lightingSettings.azimuthDeg, 0.0f, 360.0f);
+        ImGui::SliderFloat("Elevation Degrees", &m_lightingSettings.elevationDeg, 0.0f, 90.0f);
 
         ImGui::End();
     }

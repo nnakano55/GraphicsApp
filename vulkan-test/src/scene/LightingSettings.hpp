@@ -22,6 +22,7 @@ enum class DebugView : int {
 namespace LightingHelpers {
 const char* GetSpecularModelName(SpecularModel model);
 const char* GetDebugViewName(DebugView view);
+const glm::vec3 DirectionToLight(float azimuthDeg, float elevationDeg);
 }
 
 struct LightingSettings {
@@ -35,5 +36,7 @@ struct LightingSettings {
     glm::vec3 lightColor{1.0, 1.0, 1.0};
     SpecularModel specularModel = SpecularModel::Phong;
     DebugView debugView = DebugView::Lit;
+    float azimuthDeg = 0.0f;
+    float elevationDeg = 0.0f;
 };
 
