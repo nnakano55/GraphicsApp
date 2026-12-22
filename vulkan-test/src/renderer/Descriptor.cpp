@@ -316,8 +316,6 @@ void DescriptorManager::createDescriptorSetLayouts() {
     normalMapBinding.descriptorCount = 1;
     normalMapBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     
-    // TODO(N4a): binding 2 = normal map, COMBINED_IMAGE_SAMPLER, fragment
-    // stage. Doc: C7, N4.
     std::array<VkDescriptorSetLayoutBinding, 3> bindings{
         materialBufferBinding,
         textureBinding,
@@ -351,9 +349,8 @@ void DescriptorManager::createDescriptorPool(uint32_t framesInFlight, uint32_t m
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     poolSizes[0].descriptorCount = framesInFlight + materialSetCount;
 
-    // TODO(N4a/S7): image samplers = materialSetCount * 2 (albedo + normal)
-    // + framesInFlight (shadow map). An undersized pool only fails at
-    // allocation time.
+    // Each material set consumes one albedo sampler and one normal-map
+    // sampler. The frame shadow sampler will be added with the shadow binding.
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     poolSizes[1].descriptorCount = materialSetCount * 2;
 

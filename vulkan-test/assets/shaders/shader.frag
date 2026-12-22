@@ -20,7 +20,6 @@ layout(set = 0, binding = 0) uniform UniformBufferObject {
 
 layout(set = 1, binding = 1) uniform sampler2D texSampler;
 layout(set = 1, binding = 2) uniform sampler2D normalMap;
-// TODO(N4a/N5): layout(set = 1, binding = 2) uniform sampler2D normalMap;
 // TODO(S7): layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 
 layout(location = 0) in vec3 fragWorldPosition;
@@ -60,8 +59,8 @@ void main() {
         material.baseColor.rgb *
         fragColor;
 
-    // TODO(N5): keep this as Ngeom; N = normalize(TBN * (texel * 2 - 1)),
-    // xy scaled by normalStrength, green optionally flipped. Doc: A4, N5.
+    // Keep Ngeom for geometric lighting/debugging; N is the optional mapped
+    // normal built from the sampled tangent-space value.
     vec3 Ngeom = normalize(fragWorldNormal);
     vec3 T = normalize(fragWorldTangent.xyz);
     vec3 B = normalize(fragWorldBitangent);
@@ -106,7 +105,6 @@ void main() {
     // along Ngeom), uv = ndc.xy * 0.5 + 0.5, depth = ndc.z - NOT * 0.5 + 0.5
     // in Vulkan. Shadow scales direct light only:
     //   ambient + shadow * (diffuse + specular). Doc: B4-B7, S8.
-    // TODO(N2): debug view branch before the final write.
     switch(ubo.debugView) {
         case 1: outColor = vec4(Ngeom * 0.5 + 0.5, 1.0); break;
         case 2: outColor = vec4(T * 0.5 + 0.5, 1.0); break;

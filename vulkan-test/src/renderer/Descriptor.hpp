@@ -40,7 +40,6 @@ public:
         VkDeviceSize range
     );
 
-    // TODO(N4a): a normal-map image view, written to binding 2.
     void updateMaterialSet(
         VkDescriptorSet set,
         const Buffer& materialBuffer,

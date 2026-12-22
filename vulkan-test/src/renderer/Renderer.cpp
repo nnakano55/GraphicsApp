@@ -309,8 +309,7 @@ void Renderer::updateUniformBuffer(
     ubo.lightColor = lightingSettings.lightColor;
     ubo.specularModel = (int)lightingSettings.specularModel;
 
-    // TODO(S7): lightViewProjection (computed by
-    // Application, design rule 2), shadowParams, debugView.
+    // Shadow fields will be populated when the shadow pass is wired in.
     ubo.debugView = (int)lightingSettings.debugView;
 
     m_uniformBuffers[currentFrame].uploadData(&ubo, sizeof(ubo));
@@ -346,7 +345,6 @@ void Renderer::refreshMaterialTextures(uint32_t frameIndex) {
         return;
     }
 
-    // N4a: pass m_pendingNormalMap->getImageView() as binding 2 here too.
     m_descriptors->updateMaterialSet(
         m_materialDescriptorSets[frameIndex],
         m_materialUniformBuffers[frameIndex],

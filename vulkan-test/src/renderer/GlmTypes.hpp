@@ -19,7 +19,6 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/hash.hpp>
 
-// TODO(N2): int debugView (doc: N2 table).
 // TODO(S7): glm::mat4 lightViewProjection, glm::vec4 shadowParams.
 // Every GLSL copy of this block (shader.vert, shader.frag, shadow.vert) must
 // change with it, field for field - consider one shared #include. Doc: C5.
@@ -55,9 +54,7 @@ struct alignas(16) MaterialUniform {
 
     // x = specularStrength
     // y = shininess
-    // z/w reserved
-    // TODO(N6): z = normalStrength, w = flags (1 = normal map on,
-    // 2 = flip green), or a fourth vec4 if that reads better.
+    // z = normalStrength, w = flags (1 = normal map on, 2 = flip green).
     alignas(16) glm::vec4 parameters{0.5f, 32.0f, 0.0f, 0.0f};
 };
 
@@ -77,10 +74,8 @@ struct Material {
     MaterialUniform toUniform() const;
 };
 
-// TODO(N1a): glm::vec4 tangent{0.0f} - xyz = tangent, w = handedness (+-1).
-// Attribute location 4, VK_FORMAT_R32G32B32A32_SFLOAT; the array below grows
-// to 5 (and Pipeline.hpp with it). Add it to operator== and the hash too.
-// Doc: A3, N1.
+// Tangent attribute: xyz is the tangent and w is its handedness. It is carried
+// at location 4 as VK_FORMAT_R32G32B32A32_SFLOAT.
 struct Vertex {
     glm::vec3 pos;
     glm::vec3 color;
@@ -150,14 +145,14 @@ struct hash<Vertex> {
             hash<glm::vec3>{}(vertex.normal);
         const size_t texCoordHash =
             hash<glm::vec2>{}(vertex.texCoord);
-        const size_t tagentHash =
+        const size_t tangentHash =
             hash<glm::vec4>{}(vertex.tangent);
 
         return posHash ^
         (colorHash << 1) ^
         (normalHash << 2) ^
         (texCoordHash << 3) ^
-        (tagentHash << 4);
+        (tangentHash << 4);
     }
 };
 }

@@ -284,8 +284,6 @@ private:
 
 
 
-        // TODO(N2): debug view combo (lit / normal / tangent / handedness /
-        // mapped normal / shadow factor / light-space depth).
         if (ImGui::BeginCombo("Debug View", LightingHelpers::GetDebugViewName(m_lightingSettings.debugView))) {
             for (int n = 0; n < (int)DebugView::MODEL_COUNT; n++) {
                 DebugView view = (DebugView)n;
@@ -321,7 +319,6 @@ private:
         ImGui::ColorEdit3("Specular color", &m_material.specularColor.x);
         ImGui::SliderFloat("Specular strength", &m_material.specularStrength, 0.0f, 1.0f);
         ImGui::SliderFloat("Shininess", &m_material.shininess, 0.0f, 100.0f);
-        // TODO(N6): normal strength slider (0 = flat), enable, flip green.
         ImGui::SliderFloat("Normal strength", &m_material.normalStrength, 0.0f, 1.0f);
         ImGui::Checkbox("Flip green", &m_material.flipGreen);
         ImGui::Checkbox("Normal Map Enabled", &m_material.normalMapEnabled);
@@ -493,8 +490,6 @@ private:
             );
         }
 
-        // TODO(N3d): "Load Normal Map" button -> loadTextureAsync(path,
-        // Linear), and publishNormalMap() beside publishTexture().
         // TODO(S0): per-object transform widgets - every load lands at
         // Transform{}, so casters and receivers overlap at the origin.
 

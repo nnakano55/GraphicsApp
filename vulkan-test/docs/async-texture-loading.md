@@ -44,8 +44,8 @@ blows up during startup. Step 1 clears that.
 | 8 | `src/core/Application.hpp` | file dialog calls `loadTextureAsync()` |
 | 9 | `src/core/Application.hpp` | `publishTexture()` — poll and hand over |
 
-Each row has a matching `TODO(n)` comment at the call site with the concrete
-steps. `grep -rn "TODO(" src/` lists them.
+The rows above record the implementation sites and the concrete steps for
+the texture-loading path.
 
 Order matters: 1 first (nothing runs without it), then 2–5 (the asset lane),
 then 6–7 (the renderer side), then 8–9 (wiring). After 1, 6 and 7 the app runs

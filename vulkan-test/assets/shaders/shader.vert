@@ -17,10 +17,8 @@ layout(set = 0, binding = 0) uniform UniformBufferObject {
     int debugView;
 } ubo;
 
-// TODO(N4b): layout(location = 4) in vec4 inTangent; build world-space T
-// (model matrix), N (normal matrix), re-orthogonalise, B = cross(N, T) * w,
-// and pass all three on. Free locations by reading the UBO in the fragment
-// shader instead of copying it through varyings. Doc: A5, N4.
+// Tangent-space basis is built here so the fragment shader receives a
+// world-space TBN basis.
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inColor;
 layout(location = 2) in vec3 inNormal;

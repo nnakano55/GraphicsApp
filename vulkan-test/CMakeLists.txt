@@ -144,6 +144,7 @@ add_executable(VulkanTest
     src/scene/Mesh.cpp
     src/scene/Model.cpp
     src/scene/Scene.cpp
+    src/scene/ShadowCamera.cpp
     src/scene/LightingSettings.cpp
     src/ui/ImGuiLayer.cpp
     src/utils/File.cpp

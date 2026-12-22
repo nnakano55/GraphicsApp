@@ -47,7 +47,8 @@ nothing is culled yet.
 | 6b | `src/core/Application.cpp` | the cull test in the object loop |
 | 7 | `src/core/Application.hpp` | `drawSceneUi()` toggle, freeze, and stats |
 
-`grep -rn "TODO(" src/` lists them with the concrete steps inline.
+The implementation sites above are kept as the checklist; the source no
+longer needs to repeat that roadmap in inline comments.
 
 Order: 1 then 3 then 2. Doing `intersects()` before `fromViewProjection()`
 sounds backwards but means that when planes first appear you are testing one new

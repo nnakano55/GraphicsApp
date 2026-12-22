@@ -15,8 +15,8 @@ filtering, and a descriptor layout that now has to say which data changes per
 frame and which per material.
 
 Read the theory sections (Parts A, B and C) before writing any code. The
-checklist at the end is short because the reasoning lives here, not in the
-TODO comments.
+checklist at the end is short because the reasoning lives here, not in a
+scattered set of roadmap comments.
 
 Contents:
 
@@ -790,15 +790,11 @@ The "Frame" zone moves from wrapping only the main pass to wrapping both.
 
 ## Checklist
 
-**Status:** the skeleton is in place and the project builds and runs exactly
-as before. `src/renderer/ShadowMap.{hpp,cpp}` exists with every `create*`
-stubbed, and nothing constructs it yet (that's S6).
+**Status:** normal mapping N0a–N6 is implemented, and S4 now has the
+light-camera fitting helper. The shadow-map image, sampler, framebuffer and
+pipeline are still pending, so the shadow pass is not constructed yet.
 `assets/shaders/shadow.vert` compiles to `shadow_vert.spv` but nothing loads
-it. Every other site is a `TODO(N…)`/`TODO(S…)` comment pointing back to the
-section of this doc that explains it.
-
-`grep -rn "TODO(N\|TODO(S" src/ assets/shaders CMakeLists.txt` lists every site.
-`N` = normal mapping, `S` = shadows.
+it. `N` = normal mapping, `S` = shadows.
 
 | # | Where | What |
 |---|-------|------|

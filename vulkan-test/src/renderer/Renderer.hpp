@@ -76,7 +76,7 @@ public:
     // descriptor set comes free; never stalls the device.
     void setTexture(std::shared_ptr<const Texture> texture);
 
-    // TODO(N3c): setNormalMap(), same contract as setTexture().
+    // Same lifetime and frame-by-frame rebinding contract as setTexture().
     void setNormalMap(std::shared_ptr<const Texture> texture);
 
     void requestReset();
@@ -378,9 +378,8 @@ private:
     // A single texel, so the material descriptor is valid before any file has
     // been chosen. 126 is the current grey placeholder; 255 everywhere would
     // make sampling a no-op against baseColor instead.
-    // TODO(N3c): createDefaultNormalMap() - 1x1 {128, 128, 255, 255}, UNORM.
     // Decodes to (0, 0, 1): "unchanged vertex normal", so a scene with no
-    // normal map looks exactly like today. Doc: design rule 1.
+    // normal map looks exactly like today.
     std::shared_ptr<Texture> createDefaultTexture() {
         CpuTextureData data;
         data.width = 1;
@@ -399,10 +398,9 @@ private:
         return std::make_shared<Texture>(m_context, data, ColorSpace::Linear);
     }
 
-    // Rebinds frame `frameIndex`'s material set to m_pendingTexture, if it is
-    // not already bound to it. Defined in Renderer.cpp.
-    // TODO(N3c): compare BOTH textures against what this frame's set
-    // references, and rewrite the set if either differs.
+    // Rebinds frame `frameIndex`'s material set when either pending texture
+    // differs from the texture currently held by that frame. Defined in
+    // Renderer.cpp.
     void refreshMaterialTextures(uint32_t frameIndex);
 
     void createTextureSampler() {

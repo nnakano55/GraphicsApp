@@ -33,8 +33,8 @@ class Texture {
 public:
     // Runs on the main thread (AssetManager::processGpuUploads), records
     // single-time command buffers, and blocks until they complete.
-    // TODO(N3a): add a ColorSpace parameter (Srgb for colour, Linear for
-    // normal maps and other data).
+    // `colorSpace` selects the image format: sRGB for color textures and
+    // linear UNORM for normal maps and other data textures.
     Texture(VulkanContext& context, const CpuTextureData& data, ColorSpace colorSpace);
 
     Texture(const Texture&) = delete;

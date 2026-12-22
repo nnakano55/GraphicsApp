@@ -45,7 +45,7 @@ public:
     VkPipelineLayout getPipelineLayout() const { return m_pipelineLayout; }
 
 private:
-    // TODO(S2): D32_SFLOAT preferred, then D16_UNORM. Must support
+    // D32_SFLOAT preferred, then D16_UNORM. Must support
     // DEPTH_STENCIL_ATTACHMENT_BIT | SAMPLED_IMAGE_BIT with optimal tiling;
     // prefer one that also has SAMPLED_IMAGE_FILTER_LINEAR_BIT (hardware
     // 2x2 PCF). Not findDepthFormat(): that may return a depth/stencil
@@ -61,9 +61,8 @@ private:
     // anisotropy. Doc: C6.
     void createSampler();
 
-    // TODO(S3a): one depth attachment (CLEAR / STORE, UNDEFINED ->
-    // SAMPLED_LAYOUT), no colour attachments, and BOTH external
-    // dependencies - comment every field with what it protects. Doc: C3.
+    // One depth attachment (CLEAR / STORE, UNDEFINED -> SAMPLED_LAYOUT), no
+    // colour attachments, and both external dependencies.
     void createRenderPass();
 
     // TODO(S3a): one attachment (the depth view), m_size x m_size, 1 layer.
