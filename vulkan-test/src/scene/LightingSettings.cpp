@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/trigonometric.hpp>
 #include <stdexcept>
 
 namespace LightingHelpers {
@@ -27,20 +28,24 @@ const char* GetDebugViewName(DebugView view) {
     }
 }
 
-// TODO(S1): directional light for shadows - azimuthDeg, elevationDeg
-// (clamped to (0, 90]) and a helper returning dirToLight:
+// Directional light (doc: B2, S1). Returns the unit direction from the
+// surface TOWARD the light:
 //   (cos(el) cos(az), cos(el) sin(az), sin(el))   - Z-up world.
-// Point-light shadows need a cube map; out of scope. Doc: B2, S1.
+// Point-light shadows need a cube map; out of scope.
 const glm::vec3 DirectionToLight(float azimuthDeg, float elevationDeg) {
-    
-    // azimuth is horizontal degrees so clamping to 90 is not only unnessesary, but just wrong
-    // azimuthDeg = std::clamp(azimuthDeg, 0.0f, 90.0f);
-    elevationDeg = std::clamp(elevationDeg, 0.0f, 90.0f);
+    // Azimuth wraps around the horizon, so it needs no clamp. Elevation must
+    // stay in (0, 90]: a sun at or below the horizon lights the underside of
+    // the ground plane and casts a shadow map of nothing.
+    elevationDeg = std::clamp(elevationDeg, kMinElevationDeg, 90.0f);
 
-    float cosAzimuth = std::cos(azimuthDeg);
-    float cosElevation = std::cos(elevationDeg);
-    float sinAzimuth = std::sin(azimuthDeg);
-    float sinElevation = std::sin(elevationDeg);
+    // std::cos/std::sin take radians.
+    const float azimuth = glm::radians(azimuthDeg);
+    const float elevation = glm::radians(elevationDeg);
+
+    float cosAzimuth = std::cos(azimuth);
+    float cosElevation = std::cos(elevation);
+    float sinAzimuth = std::sin(azimuth);
+    float sinElevation = std::sin(elevation);
 
     return glm::vec3(cosElevation * cosAzimuth, cosElevation * sinAzimuth, sinElevation); // Z-up
 }

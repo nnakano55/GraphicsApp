@@ -9,7 +9,7 @@ layout(set = 0, binding = 0) uniform UniformBufferObject {
     mat4 view;
     mat4 projection;
     vec3 cameraPosition;
-    vec3 lightPosition;
+    vec3 lightDirection;   // unit vector from the surface TOWARD the light (S1)
     vec3 lightColor;
     vec3 ambientColor;
     float ambientIntensity;

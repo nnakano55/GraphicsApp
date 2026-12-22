@@ -20,23 +20,25 @@ enum class DebugView : int {
 };
 
 namespace LightingHelpers {
+// Lowest sun elevation DirectionToLight() allows; the UI slider uses it too.
+inline constexpr float kMinElevationDeg = 1.0f;
+
 const char* GetSpecularModelName(SpecularModel model);
 const char* GetDebugViewName(DebugView view);
 const glm::vec3 DirectionToLight(float azimuthDeg, float elevationDeg);
 }
 
 struct LightingSettings {
-    // TODO(S1): directional light for shadows - azimuthDeg, elevationDeg
-    // (clamped to (0, 90]) and a helper returning dirToLight:
-    //   (cos(el) cos(az), cos(el) sin(az), sin(el))   - Z-up world.
-    // Point-light shadows need a cube map; out of scope. Doc: B2, S1.
     glm::vec3 ambientColor{1.0f};
     float ambientIntensity = 0.1f;
-    glm::vec3 lightPosition{-0.5, 1.0, 0.3};
     glm::vec3 lightColor{1.0, 1.0, 1.0};
     SpecularModel specularModel = SpecularModel::Phong;
     DebugView debugView = DebugView::Lit;
-    float azimuthDeg = 0.0f;
-    float elevationDeg = 0.0f;
+
+    // Directional light (doc: B2, S1), turned into a direction by
+    // LightingHelpers::DirectionToLight(). Azimuth: degrees around +Z from
+    // +X. Elevation: degrees above the XY plane, clamped to (0, 90].
+    float azimuthDeg = 45.0f;
+    float elevationDeg = 50.0f;
 };
 

@@ -16,5 +16,5 @@ glm::mat4 ShadowCamera::computeLightViewProjection(const glm::vec3& dirToLight, 
         // what to do when dealing in invalid caster bounds
         return glm::mat4();
     }
-    // wtf do I do here
+    // what do I do here
 }

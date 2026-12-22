@@ -10,7 +10,7 @@ layout(set = 0, binding = 0) uniform UniformBufferObject {
     mat4 view;
     mat4 projection;
     vec3 cameraPosition;
-    vec3 lightPosition;
+    vec3 lightDirection;   // unit vector from the surface TOWARD the light (S1)
     vec3 lightColor;
     vec3 ambientColor;
     float ambientIntensity;
@@ -78,9 +78,8 @@ void main() {
     nTs.xy *= normalStrength; // 0 = flat, 1 = as authored
     vec3 N = normalMapOn ? normalize(mat3(T, B, Ngeom) * nTs) : Ngeom;
 
-    // TODO(S1): directional: L = normalize(ubo.lightDirection).
-    // direction from the surface toward the light
-    vec3 L = normalize(ubo.lightPosition - fragWorldPosition);
+    // Directional light: the same direction toward the light everywhere.
+    vec3 L = normalize(ubo.lightDirection);
 
     // points from fragment to camera, use for specular lighting
     vec3 V = normalize(ubo.cameraPosition - fragWorldPosition);

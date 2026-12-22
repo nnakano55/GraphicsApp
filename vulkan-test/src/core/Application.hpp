@@ -274,7 +274,11 @@ private:
 
         ImGui::SliderFloat("Ambient intensity", &m_lightingSettings.ambientIntensity, 0.0f, 1.0f);
 
-        ImGui::SliderFloat3("Light position", &m_lightingSettings.lightPosition.x, -1.0f, 1.0f);
+        // Directional light (S1). Azimuth wraps; elevation stays above the
+        // horizon (DirectionToLight() clamps it too).
+        ImGui::SliderFloat("Light azimuth", &m_lightingSettings.azimuthDeg, 0.0f, 360.0f, "%.0f deg");
+        ImGui::SliderFloat("Light elevation", &m_lightingSettings.elevationDeg,
+            LightingHelpers::kMinElevationDeg, 90.0f, "%.0f deg");
 
         ImGui::ColorEdit3("Light color", &m_lightingSettings.lightColor.x);
 
@@ -298,15 +302,11 @@ private:
             ImGui::EndCombo();
         }
 
-        // TODO(S1): light azimuth/elevation sliders replace "Light position".
         // TODO(S9): "Shadows" section - enable, map size, constant/slope
         // bias, normal offset, PCF mode, texel world size (read-only).
         // frustum ui
         ImGui::Checkbox("Frustum culling", &m_cullingEnabled);
         ImGui::Checkbox("Freeze frustum", &m_freezeFrustum);
-
-        ImGui::SliderFloat("Azimuth Degrees", &m_lightingSettings.azimuthDeg, 0.0f, 360.0f);
-        ImGui::SliderFloat("Elevation Degrees", &m_lightingSettings.elevationDeg, 0.0f, 90.0f);
 
         ImGui::End();
     }
@@ -507,6 +507,8 @@ private:
             );
         }
 
+        drawNormalMapTestSceneUi();
+
         if (ImGuiFileDialog::Instance()->Display("ChooseModel")) {
             if (ImGuiFileDialog::Instance()->IsOk()) {
                 std::string filePathName = ImGuiFileDialog::Instance()->GetFilePathName();
@@ -535,7 +537,63 @@ private:
         ImGui::End();
     }
 
+    // Normal-mapping test scene (doc: S0, N5 "Done when", "Test assets"):
+    // the S0 ground plane with an ambientCG (CC0) brick set. The paths are
+    // CWD-relative like every other asset, so run from the build directory.
+    static constexpr const char* kTestPlanePath = "assets/models/plane.obj";
+    static constexpr const char* kTestColorPath = "assets/textures/bricks105/color.jpg";
+    static constexpr const char* kTestNormalGlPath = "assets/textures/bricks105/normal_gl.jpg";
+    static constexpr const char* kTestNormalDxPath = "assets/textures/bricks105/normal_dx.jpg";
+
+    void drawNormalMapTestSceneUi() {
+        ImGui::SeparatorText("Normal map test");
+
+        if (ImGui::Button("Load normal-map test scene")) {
+            loadNormalMapTestScene();
+        }
+
+        // The GL/DX switch deliberately leaves "Flip green" alone: the check
+        // is that DX + flip green looks identical to GL without it.
+        ImGui::BeginDisabled(!m_normalTestSceneLoaded);
+        int variant = m_normalTestUseDx ? 1 : 0;
+        bool changed = ImGui::RadioButton("NormalGL", &variant, 0);
+        ImGui::SameLine();
+        changed |= ImGui::RadioButton("NormalDX", &variant, 1);
+        if (changed) {
+            m_normalTestUseDx = variant == 1;
+            m_pendingNormalMapTextureHandle = m_assets.loadTextureAsync(
+                m_normalTestUseDx ? kTestNormalDxPath : kTestNormalGlPath,
+                ColorSpace::Linear
+            );
+        }
+        ImGui::EndDisabled();
+    }
+
+    void loadNormalMapTestScene() {
+        // Model loads are not deduplicated (each adds an object), so add the
+        // plane only once. Textures are, so re-requesting them is free.
+        if (!m_normalTestSceneLoaded) {
+            m_scene.addObject(m_assets.loadModelAsync(kTestPlanePath), Transform{});
+            m_normalTestSceneLoaded = true;
+        }
+
+        m_pendingTextureHandle = m_assets.loadTextureAsync(kTestColorPath, ColorSpace::Srgb);
+        m_pendingNormalMapTextureHandle = m_assets.loadTextureAsync(
+            m_normalTestUseDx ? kTestNormalDxPath : kTestNormalGlPath,
+            ColorSpace::Linear
+        );
+
+        // Look down at the plane's centre from above and to the side. The
+        // camera is yaw/pitch driven: direction (-4,-4,-3) is yaw -135,
+        // pitch asin(-3/sqrt(41)) = -27.9 degrees.
+        m_camera.setPosition(glm::vec3(4.0f, 4.0f, 3.0f));
+        m_camera.setRotation(-135.0f, -27.9f);
+    }
+
 private:
+    bool m_normalTestSceneLoaded = false;
+    bool m_normalTestUseDx = false;
+
     Window m_window;
     VulkanContext m_context;
     Renderer m_renderer;

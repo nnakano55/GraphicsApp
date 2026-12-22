@@ -20,7 +20,6 @@
 #include <glm/gtx/hash.hpp>
 
 // TODO(N2): int debugView (doc: N2 table).
-// TODO(S1): alignas(16) glm::vec3 lightDirection - direction TOWARD the light.
 // TODO(S7): glm::mat4 lightViewProjection, glm::vec4 shadowParams.
 // Every GLSL copy of this block (shader.vert, shader.frag, shadow.vert) must
 // change with it, field for field - consider one shared #include. Doc: C5.
@@ -29,7 +28,7 @@ struct FrameUniforms {
     glm::mat4 projection;
 
     alignas(16) glm::vec3 cameraPosition;
-    alignas(16) glm::vec3 lightPosition;
+    alignas(16) glm::vec3 lightDirection; // unit, surface -> light (S1)
     alignas(16) glm::vec3 lightColor;
     alignas(16) glm::vec3 ambientColor;
     float ambientIntensity;
@@ -125,7 +124,7 @@ struct Vertex {
         attributeDescriptions[4].binding = 0;
         attributeDescriptions[4].location = 4;
         attributeDescriptions[4].format = VK_FORMAT_R32G32B32A32_SFLOAT;
-        attributeDescriptions[4].offset = offsetof(Vertex, texCoord);
+        attributeDescriptions[4].offset = offsetof(Vertex, tangent);
 
         return attributeDescriptions;
     }

@@ -302,11 +302,14 @@ void Renderer::updateUniformBuffer(
     ubo.cameraPosition = camera.getPosition();
     ubo.ambientColor = lightingSettings.ambientColor;
     ubo.ambientIntensity = lightingSettings.ambientIntensity;
-    ubo.lightPosition = lightingSettings.lightPosition;
+    ubo.lightDirection = LightingHelpers::DirectionToLight(
+        lightingSettings.azimuthDeg,
+        lightingSettings.elevationDeg
+    );
     ubo.lightColor = lightingSettings.lightColor;
     ubo.specularModel = (int)lightingSettings.specularModel;
 
-    // TODO(S1/S7/N2): lightDirection, lightViewProjection (computed by
+    // TODO(S7): lightViewProjection (computed by
     // Application, design rule 2), shadowParams, debugView.
     ubo.debugView = (int)lightingSettings.debugView;
 
