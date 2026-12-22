@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(VulkanTest LANGUAGES CXX)
+project(VulkanPlayground LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -67,7 +67,7 @@ FetchContent_Declare(imgui
 FetchContent_Declare(imgui-filedialog
     GIT_REPOSITORY https://github.com/aiekick/ImGuiFileDialog.git
     GIT_TAG        v0.6.8
-    SOURCE_SUBDIR  TRUE
+    SOURCE_SUBDIR  no-cmake-here
 )
 
 FetchContent_MakeAvailable(stb tinyobjloader imgui imgui-filedialog)
