@@ -1,15 +1,15 @@
 # build output
-/build/
-/build-*/
-/cmake-build-*/
+build/
+build-*/
+cmake-build-*/
 
 # in-tree artefacts left over from the Makefile build
-/VulkanTest
+VulkanTest
 *.o
 
 # tooling
-/compile_commands.json
-/.cache/
+compile_commands.json
+.cache/
 imgui.ini
 
 *.swp
