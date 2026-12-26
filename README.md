@@ -4,6 +4,12 @@ A small C++20 Vulkan forward-rendering playground. It is intended for
 experimenting with renderer architecture, GPU profiling, frustum culling,
 asynchronous asset loading, and normal mapping.
 
+![Brick plane under a circling light, normal map off on the left and on on the right](docs/media/normal-mapping.webp)
+
+*The same two-triangle plane with normal mapping off (left) and on (right).
+[Watch the full demo](docs/media/normal-mapping-demo.mp4) for the normal-strength
+control, debug views, and a camera orbit.*
+
 ## Current features
 
 - Vulkan swapchain rendering with configurable MSAA.
